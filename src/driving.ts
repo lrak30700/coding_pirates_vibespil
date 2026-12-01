@@ -12,7 +12,8 @@ export type CarProfile = {
   body: "touring" | "rally" | "coupe" | "gt" | "hyper";
   paint: string;
 };
-export type TrackEnvironment = "coastal" | "canyon" | "alpine" | "forest" | "city" | "desert" | "volcanic";
+export type TrackEnvironment =
+  "coastal" | "canyon" | "alpine" | "forest" | "city" | "desert" | "volcanic";
 export type DrivingTrack = {
   id: string;
   name: string;
@@ -134,13 +135,11 @@ function createTrack(
     roadWidth: 150,
     unlockRank,
     environment,
-    points: Array.from({ length: POINT_COUNT }, (_, index) =>
-      {
-        const angle = (index / POINT_COUNT) * Math.PI * 2;
-        const point = shape(angle);
-        return { ...point, elevation: elevation(angle) };
-      },
-    ),
+    points: Array.from({ length: POINT_COUNT }, (_, index) => {
+      const angle = (index / POINT_COUNT) * Math.PI * 2;
+      const point = shape(angle);
+      return { ...point, elevation: elevation(angle) };
+    }),
   };
 }
 
@@ -300,13 +299,27 @@ export function getRacePosition(progress: number, elapsedSeconds: number): numbe
   return rivalsAhead + 1;
 }
 
-export function getRaceReward(position: number, driftScore: number, elapsedSeconds: number): number {
+export function getRaceReward(
+  position: number,
+  driftScore: number,
+  elapsedSeconds: number,
+): number {
   const podiumPrizes = [1000, 650, 350];
   const prize = podiumPrizes[position - 1];
   if (prize === undefined) return 0;
   const driftBonus = Math.floor(Math.max(0, driftScore) / 12);
   const timeBonus = Math.max(0, Math.floor((90 - elapsedSeconds) * 5));
   return prize + driftBonus + timeBonus;
+}
+
+export function getCareerRank(careerXp: number): number {
+  return 1 + Math.floor(Math.max(0, careerXp) / 300);
+}
+
+export function getRaceXpReward(position: number, driftScore: number): number {
+  const finishPosition = Math.max(1, Math.min(4, Math.floor(position)));
+  const driftBonus = Math.min(60, Math.floor(Math.max(0, driftScore) / 250));
+  return 100 + (4 - finishPosition) * 55 + driftBonus;
 }
 
 export function stepDriving(

@@ -10,7 +10,6 @@ import {
 
 const TERRAIN_SIZE = 1900;
 const SCENE_FAR = 2200;
-const WORLD_UP = new THREE.Vector3(0, 1, 0);
 
 const ENVIRONMENT_COLORS: Record<
   DrivingTrack["environment"],
@@ -34,7 +33,9 @@ function trackPosition(point: TrackPoint): THREE.Vector3 {
 }
 
 function trackTangent(track: DrivingTrack, index: number): THREE.Vector3 {
-  const before = trackPosition(track.points[(index - 1 + track.points.length) % track.points.length]!);
+  const before = trackPosition(
+    track.points[(index - 1 + track.points.length) % track.points.length]!,
+  );
   const after = trackPosition(track.points[(index + 1) % track.points.length]!);
   return after.sub(before).setY(0).normalize();
 }
@@ -47,8 +48,11 @@ function trackSide(track: DrivingTrack, index: number): THREE.Vector3 {
 function disposeGroup(group: THREE.Group): void {
   group.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
-    object.geometry.dispose();
-    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    const meshObject = object as THREE.Mesh;
+    meshObject.geometry.dispose();
+    const materials: THREE.Material[] = Array.isArray(meshObject.material)
+      ? meshObject.material
+      : [meshObject.material];
     for (const material of materials) material.dispose();
   });
   group.clear();
@@ -96,7 +100,13 @@ export class DrivingRenderer {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
 
-    this.scene.add(this.terrainGroup, this.courseGroup, this.sceneryGroup, this.rivalGroup, this.carGroup);
+    this.scene.add(
+      this.terrainGroup,
+      this.courseGroup,
+      this.sceneryGroup,
+      this.rivalGroup,
+      this.carGroup,
+    );
     this.scene.add(new THREE.HemisphereLight("#e7f7ff", "#334034", 2.15));
     const sun = new THREE.DirectionalLight("#fff1d2", 3);
     sun.position.set(-350, 520, 200);
@@ -158,10 +168,7 @@ export class DrivingRenderer {
     const index = this.track.points.reduce(
       (nearest, point, candidate) =>
         Math.hypot(point.x - car.x, point.y - car.y) <
-        Math.hypot(
-          this.track!.points[nearest]!.x - car.x,
-          this.track!.points[nearest]!.y - car.y,
-        )
+        Math.hypot(this.track!.points[nearest]!.x - car.x, this.track!.points[nearest]!.y - car.y)
           ? candidate
           : nearest,
       0,
@@ -185,7 +192,10 @@ export class DrivingRenderer {
       rivalCar.rotation.y = Math.PI / 2 - rivalHeading;
     });
 
-    const cameraTarget = carPosition.clone().add(new THREE.Vector3(0, 5, 0)).addScaledVector(forward, 13);
+    const cameraTarget = carPosition
+      .clone()
+      .add(new THREE.Vector3(0, 5, 0))
+      .addScaledVector(forward, 13);
     const cameraPosition = carPosition
       .clone()
       .addScaledVector(forward, -42)
@@ -209,9 +219,7 @@ export class DrivingRenderer {
     this.renderer.dispose();
   }
 
-  private buildTerrain(
-    palette: (typeof ENVIRONMENT_COLORS)[DrivingTrack["environment"]],
-  ): void {
+  private buildTerrain(palette: (typeof ENVIRONMENT_COLORS)[DrivingTrack["environment"]]): void {
     const geometry = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, 90, 90);
     const positions = geometry.getAttribute("position");
     const colors = new Float32Array(positions.count * 3);
@@ -221,8 +229,7 @@ export class DrivingRenderer {
       const x = positions.getX(index);
       const z = -positions.getY(index);
       const elevation =
-        Math.sin(x * 0.007) * Math.cos(z * 0.009) * 4 +
-        Math.sin((x + z) * 0.017) * 1.5;
+        Math.sin(x * 0.007) * Math.cos(z * 0.009) * 4 + Math.sin((x + z) * 0.017) * 1.5;
       positions.setZ(index, elevation);
       const shade = Math.max(0, Math.min(1, (elevation + 7) / 15));
       const terrainColor = baseColor.clone().lerp(highColor, shade);
@@ -339,8 +346,14 @@ export class DrivingRenderer {
     for (let index = 0; index < track.points.length; index += 1) {
       const center = trackPosition(track.points[index]!);
       const normal = trackSide(track, index);
-      const left = center.clone().addScaledVector(normal, leftOffset).add(new THREE.Vector3(0, lift, 0));
-      const right = center.clone().addScaledVector(normal, rightOffset).add(new THREE.Vector3(0, lift, 0));
+      const left = center
+        .clone()
+        .addScaledVector(normal, leftOffset)
+        .add(new THREE.Vector3(0, lift, 0));
+      const right = center
+        .clone()
+        .addScaledVector(normal, rightOffset)
+        .add(new THREE.Vector3(0, lift, 0));
       positions.push(left.x, left.y, left.z, right.x, right.y, right.z);
       const next = (index + 1) % track.points.length;
       const first = index * 2;
@@ -387,7 +400,8 @@ export class DrivingRenderer {
       const point = trackPosition(track.points[index]!);
       const side = trackSide(track, index);
       for (const direction of [-1, 1]) {
-        const offset = track.environment === "city" ? 245 + (index % 4) * 18 : 230 + (index % 3) * 22;
+        const offset =
+          track.environment === "city" ? 245 + (index % 4) * 18 : 230 + (index % 3) * 22;
         const position = point.clone().addScaledVector(side, offset * direction);
         const scale = 0.75 + ((index * (direction + 4)) % 5) * 0.12;
         if (track.environment === "city" || (track.environment === "coastal" && index % 4 === 1)) {
@@ -403,7 +417,11 @@ export class DrivingRenderer {
         if (index % 28 === 8) {
           const post = mesh(
             new THREE.CylinderGeometry(1.2, 1.7, 11, 8),
-            new THREE.MeshStandardMaterial({ color: track.accent, emissive: track.accent, emissiveIntensity: 0.28 }),
+            new THREE.MeshStandardMaterial({
+              color: track.accent,
+              emissive: track.accent,
+              emissiveIntensity: 0.28,
+            }),
             this.sceneryGroup,
             position.clone().add(new THREE.Vector3(0, 5.5, 0)),
           );
@@ -412,7 +430,11 @@ export class DrivingRenderer {
       }
     }
 
-    if (track.environment === "alpine" || track.environment === "canyon" || track.environment === "volcanic") {
+    if (
+      track.environment === "alpine" ||
+      track.environment === "canyon" ||
+      track.environment === "volcanic"
+    ) {
       for (let index = 0; index < 18; index += 1) {
         const angle = (index / 18) * Math.PI * 2;
         const radius = 620 + (index % 3) * 65;
@@ -586,12 +608,7 @@ export class DrivingRenderer {
     const wheelGeometry = new THREE.CylinderGeometry(3.1, 3.1, 2.8, 16);
     for (const x of [-width * 0.52, width * 0.52]) {
       for (const z of [-length * 0.31, length * 0.31]) {
-        const wheel = mesh(
-          wheelGeometry,
-          trimMaterial,
-          car,
-          new THREE.Vector3(x, 3.2, z),
-        );
+        const wheel = mesh(wheelGeometry, trimMaterial, car, new THREE.Vector3(x, 3.2, z));
         wheel.rotation.z = Math.PI / 2;
       }
     }
