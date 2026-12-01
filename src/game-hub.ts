@@ -22,7 +22,9 @@ import {
   type ClickerSave,
   type GeneratorId,
 } from "./clicker";
+import { createArcadeMiniGame, type ArcadeMiniGame, type MiniGameMode } from "./arcade-minigames";
 import { DrivingGame } from "./driving-game";
+import { SocialCasinoGame } from "./social-casino";
 
 const SAVE_KEY = "starfall-arcade-clicker-v1";
 const MAX_COMBO = 25;
@@ -69,6 +71,8 @@ export class GameHub {
   private readonly overdriveButton: HTMLButtonElement;
   private readonly overdriveStatus: HTMLElement;
   private drivingGame: DrivingGame | null = null;
+  private casinoGame: SocialCasinoGame | null = null;
+  private readonly miniGames = new Map<MiniGameMode, ArcadeMiniGame>();
   private save: ClickerSave;
   private saveWarning = "";
   private lastTick = Date.now();
@@ -97,7 +101,7 @@ export class GameHub {
       element(
         "p",
         "hub-intro",
-        "Drop into a full alien campaign or build a stellar industry from a single click.",
+        "Pick from seven arcade games: alien action, racing, precision platforming, downhill runs, tower defense, an idle empire, or a collection of practice-chip casino games.",
       ),
     );
     const cards = element("div", "hub-game-grid");
@@ -143,12 +147,80 @@ export class GameHub {
       element(
         "span",
         "hub-card-description",
-        "Master three circuits, beat rival drivers, build drift score, and tune your car between races.",
+        "Race nine 3D circuits, climb the career ranks, shop and customize cars, and tune each machine for the next event.",
       ),
       element("span", "hub-card-cta", "START YOUR CAREER →"),
     );
     drivingCard.addEventListener("click", () => this.showDriving());
     cards.append(drivingCard);
+    const casinoCard = element("button", "hub-game-card casino-card");
+    casinoCard.type = "button";
+    casinoCard.append(
+      element("span", "hub-card-icon", "♠"),
+      element("span", "hub-card-tag", "CASINO · PRACTICE CHIPS"),
+      element("strong", "hub-card-title", "Lucky Orbit"),
+      element(
+        "span",
+        "hub-card-description",
+        "Play roulette, blackjack, five-card poker, horse derby, slots, and dice with fictional chips only.",
+      ),
+      element("span", "hub-card-cta", "OPEN THE TABLES →"),
+    );
+    casinoCard.addEventListener("click", () => this.showCasino());
+    cards.append(casinoCard);
+    const miniGameCards: {
+      mode: MiniGameMode;
+      icon: string;
+      tag: string;
+      title: string;
+      description: string;
+      cta: string;
+      className: string;
+    }[] = [
+      {
+        mode: "geometry",
+        icon: "⬡",
+        tag: "PRECISION · PLATFORMER",
+        title: "Prism Pulse",
+        description:
+          "Beat six themed campaign circuits, take on endless runs, or race the clock in Prism Rush.",
+        cta: "START THE RUN →",
+        className: "prism-card",
+      },
+      {
+        mode: "slope",
+        icon: "◉",
+        tag: "ARCADE · ENDLESS DESCENT",
+        title: "Neon Descent",
+        description:
+          "Dodge a shifting downhill course, bank crystals, and permanently tune your grip, magnet, shield, and boost.",
+        cta: "DROP IN →",
+        className: "descent-card",
+      },
+      {
+        mode: "defense",
+        icon: "⬢",
+        tag: "STRATEGY · TOWER DEFENSE",
+        title: "Nexus Defense",
+        description:
+          "Build a turret network against endless alien waves: skitters, brutes, wraiths, and armored bosses.",
+        cta: "DEFEND THE CORE →",
+        className: "defense-card",
+      },
+    ];
+    for (const cardData of miniGameCards) {
+      const card = element("button", `hub-game-card ${cardData.className}`);
+      card.type = "button";
+      card.append(
+        element("span", "hub-card-icon", cardData.icon),
+        element("span", "hub-card-tag", cardData.tag),
+        element("strong", "hub-card-title", cardData.title),
+        element("span", "hub-card-description", cardData.description),
+        element("span", "hub-card-cta", cardData.cta),
+      );
+      card.addEventListener("click", () => this.showMiniGame(cardData.mode));
+      cards.append(card);
+    }
     this.picker.append(hubHeader, cards);
 
     const clickerHeader = element("header", "clicker-header");
@@ -293,11 +365,14 @@ export class GameHub {
   }
 
   private hide(): void {
+    this.deactivateCasino();
     this.element.hidden = true;
   }
 
   private showPicker(): void {
+    this.deactivateCasino();
     this.drivingGame?.deactivate();
+    this.deactivateMiniGames();
     this.picker.hidden = false;
     this.clickerScreen.hidden = true;
     if (this.drivingGame) this.drivingGame.element.hidden = true;
@@ -305,7 +380,9 @@ export class GameHub {
   }
 
   private showClicker(): void {
+    this.deactivateCasino();
     this.drivingGame?.deactivate();
+    this.deactivateMiniGames();
     this.picker.hidden = true;
     this.clickerScreen.hidden = false;
     if (this.drivingGame) this.drivingGame.element.hidden = true;
@@ -314,6 +391,8 @@ export class GameHub {
   }
 
   private showDriving(): void {
+    this.deactivateCasino();
+    this.deactivateMiniGames();
     if (!this.drivingGame) {
       this.drivingGame = new DrivingGame(() => this.showPicker());
       this.element.append(this.drivingGame.element);
@@ -323,6 +402,51 @@ export class GameHub {
     this.drivingGame.element.hidden = false;
     this.element.hidden = false;
     this.drivingGame.activate();
+  }
+
+  private showCasino(): void {
+    this.drivingGame?.deactivate();
+    this.deactivateMiniGames();
+    if (!this.casinoGame) {
+      this.casinoGame = new SocialCasinoGame(() => this.showPicker());
+      this.element.append(this.casinoGame.element);
+    }
+    this.picker.hidden = true;
+    this.clickerScreen.hidden = true;
+    if (this.drivingGame) this.drivingGame.element.hidden = true;
+    this.casinoGame.element.hidden = false;
+    this.element.hidden = false;
+    this.casinoGame.activate();
+  }
+
+  private showMiniGame(mode: MiniGameMode): void {
+    this.deactivateCasino();
+    this.drivingGame?.deactivate();
+    this.deactivateMiniGames();
+    let game = this.miniGames.get(mode);
+    if (!game) {
+      game = createArcadeMiniGame(mode, () => this.showPicker());
+      this.miniGames.set(mode, game);
+      this.element.append(game.element);
+    }
+    this.picker.hidden = true;
+    this.clickerScreen.hidden = true;
+    game.element.hidden = false;
+    this.element.hidden = false;
+    game.activate();
+  }
+
+  private deactivateMiniGames(): void {
+    for (const game of this.miniGames.values()) {
+      game.deactivate();
+      game.element.hidden = true;
+    }
+  }
+
+  private deactivateCasino(): void {
+    if (!this.casinoGame) return;
+    this.casinoGame.deactivate();
+    this.casinoGame.element.hidden = true;
   }
 
   private loadSave(): ClickerSave {
