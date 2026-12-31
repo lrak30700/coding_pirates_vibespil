@@ -1,0 +1,174 @@
+.mining-library-game {
+  --mining-border: #6487ba;
+  --mining-ink: #e8f6ff;
+}
+.mining-viewport {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--mining-border);
+  border-radius: 18px;
+  background: #070b21;
+  box-shadow: 0 18px 55px #000a;
+}
+.mining-viewport .library-game-canvas {
+  display: block;
+  width: 100%;
+  touch-action: none;
+}
+.mining-top {
+  position: absolute;
+  inset: 14px 14px auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  pointer-events: none;
+}
+.mining-hud {
+  max-width: 62%;
+  padding: 11px 14px;
+  white-space: pre-line;
+  border: 1px solid var(--mining-border);
+  border-radius: 10px;
+  background: #071228e8;
+  color: var(--mining-ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.65;
+  letter-spacing: 0.04em;
+}
+.mining-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  pointer-events: auto;
+}
+.mining-button {
+  min-height: 38px;
+  padding: 7px 11px;
+  border: 1px solid #6ca9d0;
+  border-radius: 8px;
+  background: #10243d;
+  color: #e8faff;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.mining-button:hover,
+.mining-button:focus-visible {
+  background: #24577a;
+  border-color: #b7eeff;
+  outline-offset: 3px;
+}
+.mining-library-game .library-game-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mining-library-game .library-game-controls .mining-button {
+  flex: 1 1 auto;
+}
+.mining-meter {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border: 1px solid var(--mining-border);
+  border-radius: 8px;
+  background: #071228e8;
+  color: #a7f4ff;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.mining-panel {
+  position: absolute;
+  inset: 5% max(5%, calc((100% - 620px) / 2));
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid #7bbce8;
+  border-radius: 16px;
+  background: #0c1930;
+  color: #e8f6ff;
+  box-shadow: 0 20px 70px #000b;
+}
+.mining-panel[hidden] {
+  display: none;
+}
+.mining-panel-head,
+.mining-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mining-panel-head h3 {
+  margin: 0;
+  color: #a7edff;
+  letter-spacing: 0.1em;
+}
+.mining-copy {
+  color: #bbd2e8;
+}
+.mining-row {
+  padding: 8px 0;
+  border-top: 1px solid #ffffff20;
+  font-size: 0.85rem;
+}
+.mining-library-game:fullscreen {
+  display: flex;
+  flex-direction: column;
+  background: #070b21;
+  overflow: auto;
+}
+.mining-library-game:fullscreen .library-game-header {
+  display: none;
+}
+.mining-library-game:fullscreen .mining-viewport {
+  flex: 1;
+  border-radius: 0;
+}
+.mining-library-game:fullscreen .library-game-controls {
+  position: absolute;
+  z-index: 3;
+  bottom: 5px;
+  left: 5px;
+  right: 5px;
+  justify-content: center;
+  pointer-events: none;
+}
+.mining-library-game:fullscreen .library-game-controls .mining-button {
+  flex: 0 1 auto;
+  pointer-events: auto;
+}
+.mining-library-game:fullscreen .mining-meter {
+  bottom: 65px;
+}
+@media (max-width: 680px) {
+  .mining-top {
+    inset: 8px;
+    gap: 5px;
+  }
+  .mining-hud {
+    max-width: 60%;
+    padding: 7px;
+    font-size: 0.61rem;
+    line-height: 1.4;
+  }
+  .mining-actions {
+    max-width: 40%;
+  }
+  .mining-actions .mining-button {
+    min-height: 30px;
+    padding: 4px 6px;
+    font-size: 0.6rem;
+  }
+  .mining-panel {
+    inset: 5%;
+    padding: 12px;
+  }
+}

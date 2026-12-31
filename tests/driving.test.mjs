@@ -6,6 +6,7 @@ import {
   DRIVING_TRACKS,
   getCareerRank,
   getRacePosition,
+  getRaceRecordReward,
   getRaceReward,
   getRaceXpReward,
   stepDriving,
@@ -74,6 +75,13 @@ describe("Nebula Rally driving model", () => {
     expect(getRaceReward(1, 24, 80)).toBe(1052);
     expect(getRaceReward(3, 0, 120)).toBe(350);
     expect(getRaceReward(4, 5000, 10)).toBe(0);
+  });
+
+  it("adds a one-time career payout for a new personal-best lap time", () => {
+    expect(getRaceRecordReward(75, 0)).toEqual({ credits: 250, xp: 75 });
+    expect(getRaceRecordReward(75, 80)).toEqual({ credits: 250, xp: 75 });
+    expect(getRaceRecordReward(80, 80)).toEqual({ credits: 0, xp: 0 });
+    expect(() => getRaceRecordReward(0, 0)).toThrow();
   });
 
   it("advances career ranks and awards experience for every finish", () => {

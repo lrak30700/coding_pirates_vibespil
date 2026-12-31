@@ -1,4 +1,47 @@
-export type MiniGameMode = "geometry" | "slope" | "defense";
+import {
+  ArcadeStage,
+  createArcadeStage,
+  DefenseStage,
+  DescentStage,
+  PrismStage,
+  VaultStage,
+  type PlayPoint,
+} from "./arcade-3d";
+
+export type MiniGameMode = "geometry" | "slope" | "defense" | "vault";
+
+export function getVaultHazard(random: () => number = Math.random): number {
+  const sample = random();
+  if (!Number.isFinite(sample) || sample < 0 || sample >= 1) {
+    throw new Error("Vault random value must be from zero up to, but not including, one.");
+  }
+  return Math.floor(sample * 6);
+}
+
+export function getVaultAiPick(
+  availablePods: number[],
+  random: () => number = Math.random,
+): number {
+  if (
+    availablePods.length === 0 ||
+    availablePods.some((pod) => !Number.isInteger(pod) || pod < 0 || pod > 5) ||
+    new Set(availablePods).size !== availablePods.length
+  ) {
+    throw new Error("AI needs a non-empty list of unique available vault pods.");
+  }
+  const sample = random();
+  if (!Number.isFinite(sample) || sample < 0 || sample >= 1) {
+    throw new Error("Vault random value must be from zero up to, but not including, one.");
+  }
+  return availablePods[Math.floor(sample * availablePods.length)]!;
+}
+
+export function getVaultPickScore(streak: number): number {
+  if (!Number.isSafeInteger(streak) || streak < 1) {
+    throw new Error("Vault streak must be a positive whole number.");
+  }
+  return 100 + (streak - 1) * 25;
+}
 
 type MiniGameOptions = {
   mode: MiniGameMode;
@@ -9,6 +52,8 @@ type MiniGameOptions = {
   height: number;
   onBack: () => void;
 };
+
+type StageOption<S extends ArcadeStage> = { createStage: (canvas: HTMLCanvasElement) => S };
 
 function gameNode<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -38,10 +83,13 @@ function saveBest(key: string, value: number): void {
   }
 }
 
-abstract class CanvasArcadeGame {
+abstract class CanvasArcadeGame<S extends ArcadeStage> {
   readonly element: HTMLElement;
   protected readonly canvas: HTMLCanvasElement;
-  protected readonly ctx: CanvasRenderingContext2D;
+  protected readonly stage: S | null;
+  protected readonly width: number;
+  protected readonly height: number;
+  private readonly context: CanvasRenderingContext2D | null = null;
   protected readonly controls: HTMLElement;
   protected readonly status: HTMLElement;
   protected readonly scoreLine: HTMLElement;
@@ -51,7 +99,7 @@ abstract class CanvasArcadeGame {
   protected lastFrame = 0;
   private frameQueued = false;
 
-  constructor(options: MiniGameOptions) {
+  constructor(options: MiniGameOptions & StageOption<S>) {
     this.element = gameNode("section", `arcade-minigame ${options.mode}-game`);
     const header = gameNode("header", "minigame-header");
     const heading = gameNode("div", "minigame-heading");
@@ -65,14 +113,27 @@ abstract class CanvasArcadeGame {
     header.append(heading, back);
 
     this.scoreLine = gameNode("p", "minigame-score", "");
-    this.canvas = gameNode("canvas", "minigame-canvas");
-    this.canvas.width = options.width;
-    this.canvas.height = options.height;
+    this.width = options.width;
+    this.height = options.height;
+    const createCanvas = (): HTMLCanvasElement => {
+      const canvas = gameNode("canvas", "minigame-canvas");
+      canvas.width = options.width;
+      canvas.height = options.height;
+      return canvas;
+    };
+    let canvas = createCanvas();
+    this.stage = createArcadeStage(() => options.createStage(canvas));
+    // A canvas that failed to start WebGL cannot be reused for flat drawing.
+    if (!this.stage) canvas = createCanvas();
+    this.canvas = canvas;
     this.canvas.tabIndex = 0;
     this.canvas.setAttribute("aria-label", `${options.title} game board`);
-    const context = this.canvas.getContext("2d");
-    if (!context) throw new Error(`The browser could not create the ${options.title} canvas.`);
-    this.ctx = context;
+    if (!this.stage) {
+      this.context = this.canvas.getContext("2d");
+      if (!this.context) {
+        throw new Error(`The browser could not create the ${options.title} canvas.`);
+      }
+    }
 
     this.controls = gameNode("div", "minigame-controls");
     this.status = gameNode("p", "minigame-status", options.instructions);
@@ -123,21 +184,33 @@ abstract class CanvasArcadeGame {
     this.keys.clear();
   }
 
+  destroy(): void {
+    this.deactivate();
+    this.stage?.dispose();
+  }
+
+  /** The flat drawing surface, used only when WebGL is unavailable. */
+  protected get ctx(): CanvasRenderingContext2D {
+    return this.context!;
+  }
+
   protected setAction(text: string, disabled = false): void {
     this.actionButton.textContent = text;
     this.actionButton.disabled = disabled;
   }
 
-  protected pointerPosition(event: PointerEvent): { x: number; y: number } {
+  protected pointerPosition(event: PointerEvent): PlayPoint {
+    if (this.stage) return this.stage.pick(event.clientX, event.clientY) ?? { x: -1, y: -1 };
     const bounds = this.canvas.getBoundingClientRect();
     return {
-      x: ((event.clientX - bounds.left) / bounds.width) * this.canvas.width,
-      y: ((event.clientY - bounds.top) / bounds.height) * this.canvas.height,
+      x: ((event.clientX - bounds.left) / bounds.width) * this.width,
+      y: ((event.clientY - bounds.top) / bounds.height) * this.height,
     };
   }
 
   protected abstract update(dt: number): void;
   protected abstract draw(): void;
+  protected abstract render(stage: S): void;
   protected abstract restart(): void;
 
   protected onActionButton(): void {
@@ -160,7 +233,8 @@ abstract class CanvasArcadeGame {
     const dt = this.lastFrame === 0 ? 0 : Math.min((time - this.lastFrame) / 1000, 0.05);
     this.lastFrame = time;
     if (dt > 0) this.update(dt);
-    this.draw();
+    if (this.stage) this.render(this.stage);
+    else this.draw();
     this.frameQueued = true;
     window.requestAnimationFrame((nextTime) => this.loop(nextTime));
   }
@@ -237,7 +311,7 @@ export const PRISM_LEVELS = [
   },
 ] as const;
 
-class PrismPulseGame extends CanvasArcadeGame {
+class PrismPulseGame extends CanvasArcadeGame<PrismStage> {
   private readonly saveKey = "starfall-arcade-prism-pulse-best";
   private readonly unlockKey = "starfall-arcade-prism-pulse-unlocked";
   private readonly groundY = 346;
@@ -270,6 +344,7 @@ class PrismPulseGame extends CanvasArcadeGame {
       width: 960,
       height: 420,
       onBack,
+      createStage: (canvas) => new PrismStage(canvas, 960, 420),
     });
     const modeLabel = gameNode("label", "minigame-setting", "RUN MODE");
     this.modeSelect = gameNode("select", "minigame-select");
@@ -442,7 +517,7 @@ class PrismPulseGame extends CanvasArcadeGame {
   }
 
   private spawnAhead(): void {
-    while (this.nextPattern < this.distance + this.canvas.width + 500) {
+    while (this.nextPattern < this.distance + this.width + 500) {
       const pattern = this.patternIndex;
       const kind =
         pattern % 5 === 3 || (this.selectedLevel > 1 && pattern % 7 === 5) ? "block" : "spike";
@@ -492,6 +567,29 @@ class PrismPulseGame extends CanvasArcadeGame {
       this.status.textContent = `${reason} at ${Math.floor(this.distance / 10)} m · collected ${this.coins} prisms.`;
       this.setAction("RUN AGAIN");
     }
+  }
+
+  private get banner(): string {
+    if (!this.dead) return "";
+    if (this.levelCleared) return "CIRCUIT CLEARED";
+    return this.selectedMode === "time-trial" && this.coins >= 10
+      ? "PRISM RUSH CLEARED"
+      : "RUN OVER";
+  }
+
+  protected override render(stage: PrismStage): void {
+    stage.update({
+      distance: this.distance,
+      jumpHeight: this.jumpHeight,
+      playerX: this.playerX,
+      groundY: this.groundY,
+      dead: this.dead,
+      banner: this.banner,
+      sky: this.level.sky[1],
+      ground: this.level.ground,
+      glow: this.level.glow,
+      obstacles: this.obstacles,
+    });
   }
 
   protected override draw(): void {
@@ -593,15 +691,7 @@ class PrismPulseGame extends CanvasArcadeGame {
       ctx.fillStyle = "#fff0f8";
       ctx.font = "900 38px system-ui";
       ctx.textAlign = "center";
-      ctx.fillText(
-        this.levelCleared
-          ? "CIRCUIT CLEARED"
-          : this.selectedMode === "time-trial" && this.coins >= 10
-            ? "PRISM RUSH CLEARED"
-            : "RUN OVER",
-        canvas.width / 2,
-        190,
-      );
+      ctx.fillText(this.banner, canvas.width / 2, 190);
     }
   }
 }
@@ -699,7 +789,7 @@ function saveSlopeProgress(progress: SlopeProgress): void {
   }
 }
 
-class NeonDescentGame extends CanvasArcadeGame {
+class NeonDescentGame extends CanvasArcadeGame<DescentStage> {
   private readonly saveKey = "starfall-arcade-neon-descent-best";
   private readonly upgradeButtons: { id: SlopeUpgradeId; button: HTMLButtonElement }[] = [];
   private readonly bankLabel: HTMLElement;
@@ -729,6 +819,7 @@ class NeonDescentGame extends CanvasArcadeGame {
       width: 960,
       height: 520,
       onBack,
+      createStage: (canvas) => new DescentStage(canvas, 960, 520),
     });
     const progress = loadSlopeProgress();
     this.bankedCrystals = progress.crystals;
@@ -805,7 +896,7 @@ class NeonDescentGame extends CanvasArcadeGame {
 
   private setPointerSteering(event: PointerEvent): void {
     const { x } = this.pointerPosition(event);
-    this.desiredPointerX = (x / this.canvas.width - 0.5) * 2;
+    this.desiredPointerX = Math.max(-1, Math.min(1, (x / this.width - 0.5) * 2));
   }
 
   protected override update(dt: number): void {
@@ -937,6 +1028,17 @@ class NeonDescentGame extends CanvasArcadeGame {
           : `${upgrade.name} · ${level}/${SLOPE_MAX_UPGRADE} · ${cost} ◈`;
       button.disabled = level >= SLOPE_MAX_UPGRADE || this.bankedCrystals < cost;
     }
+  }
+
+  protected override render(stage: DescentStage): void {
+    stage.update({
+      distance: this.distance,
+      lateral: this.lateral,
+      ended: this.ended,
+      shield: this.shieldCharges > 0,
+      magnet: this.upgrades.magnet,
+      objects: this.objects,
+    });
   }
 
   protected override draw(): void {
@@ -1245,7 +1347,24 @@ const GRID_CELL = 58;
 const GRID_LEFT = 42;
 const GRID_TOP = 65;
 
-class NexusDefenseGame extends CanvasArcadeGame {
+function isDefensePathTile(col: number, row: number): boolean {
+  for (let index = 1; index < DEFENSE_PATH.length; index += 1) {
+    const [x1, y1] = DEFENSE_PATH[index - 1]!;
+    const [x2, y2] = DEFENSE_PATH[index]!;
+    if (x1 === x2 && col === x1 && row >= Math.min(y1, y2) && row <= Math.max(y1, y2)) return true;
+    if (y1 === y2 && row === y1 && col >= Math.min(x1, x2) && col <= Math.max(x1, x2)) return true;
+  }
+  return false;
+}
+
+function defenseGridPoint(col: number, row: number): { x: number; y: number } {
+  return {
+    x: GRID_LEFT + col * GRID_CELL + GRID_CELL / 2,
+    y: GRID_TOP + row * GRID_CELL + GRID_CELL / 2,
+  };
+}
+
+class NexusDefenseGame extends CanvasArcadeGame<DefenseStage> {
   private readonly saveKey = "starfall-arcade-nexus-defense-best";
   private readonly waveButton: HTMLButtonElement;
   private readonly upgradeButton: HTMLButtonElement;
@@ -1265,7 +1384,7 @@ class NexusDefenseGame extends CanvasArcadeGame {
   private readonly towers: DefenseTower[] = [];
   private readonly enemies: DefenseEnemy[] = [];
   private readonly shots: DefenseShot[] = [];
-  private readonly waypoints = DEFENSE_PATH.map(([col, row]) => this.gridPoint(col, row));
+  private readonly waypoints = DEFENSE_PATH.map(([col, row]) => defenseGridPoint(col, row));
 
   constructor(onBack: () => void) {
     super({
@@ -1277,6 +1396,16 @@ class NexusDefenseGame extends CanvasArcadeGame {
       width: 980,
       height: 580,
       onBack,
+      createStage: (canvas) =>
+        new DefenseStage(canvas, 980, 580, {
+          columns: GRID_COLUMNS,
+          rows: GRID_ROWS,
+          cell: GRID_CELL,
+          left: GRID_LEFT,
+          top: GRID_TOP,
+          path: DEFENSE_PATH.map(([col, row]) => defenseGridPoint(col, row)),
+          isPath: isDefensePathTile,
+        }),
     });
     this.goldLabel = gameNode("strong", "defense-resource", "");
     this.healthLabel = gameNode("strong", "defense-resource", "");
@@ -1323,7 +1452,7 @@ class NexusDefenseGame extends CanvasArcadeGame {
       this.renderDefenseHud();
       return;
     }
-    if (this.isPathTile(col, row)) {
+    if (isDefensePathTile(col, row)) {
       this.status.textContent = "Towers need stable ground. Choose an open tile beside the route.";
       return;
     }
@@ -1431,11 +1560,11 @@ class NexusDefenseGame extends CanvasArcadeGame {
       if (tower.cooldown > 0) continue;
       const card = DEFENSE_TOWERS.find((item) => item.kind === tower.kind)!;
       if (tower.kind === "beacon") continue;
-      const origin = this.gridPoint(tower.col, tower.row);
+      const origin = defenseGridPoint(tower.col, tower.row);
       const beacons = this.towers
         .filter((other) => other.kind === "beacon")
         .filter((beacon) => {
-          const center = this.gridPoint(beacon.col, beacon.row);
+          const center = defenseGridPoint(beacon.col, beacon.row);
           const beaconCard = DEFENSE_TOWERS.find((item) => item.kind === "beacon")!;
           return (
             Math.hypot(center.x - origin.x, center.y - origin.y) <=
@@ -1635,25 +1764,6 @@ class NexusDefenseGame extends CanvasArcadeGame {
       : `ENDLESS MODE · WAVE ${this.wave + 1} · ${this.towers.length} TOWERS DEPLOYED · KEYS 1–5 SELECT`;
   }
 
-  private isPathTile(col: number, row: number): boolean {
-    for (let index = 1; index < DEFENSE_PATH.length; index += 1) {
-      const [x1, y1] = DEFENSE_PATH[index - 1]!;
-      const [x2, y2] = DEFENSE_PATH[index]!;
-      if (x1 === x2 && col === x1 && row >= Math.min(y1, y2) && row <= Math.max(y1, y2))
-        return true;
-      if (y1 === y2 && row === y1 && col >= Math.min(x1, x2) && col <= Math.max(x1, x2))
-        return true;
-    }
-    return false;
-  }
-
-  private gridPoint(col: number, row: number): { x: number; y: number } {
-    return {
-      x: GRID_LEFT + col * GRID_CELL + GRID_CELL / 2,
-      y: GRID_TOP + row * GRID_CELL + GRID_CELL / 2,
-    };
-  }
-
   private pathLength(): number {
     let length = 0;
     for (let index = 1; index < this.waypoints.length; index += 1) {
@@ -1687,6 +1797,38 @@ class NexusDefenseGame extends CanvasArcadeGame {
     return Math.hypot(target.x - origin.x, target.y - origin.y);
   }
 
+  protected override render(stage: DefenseStage): void {
+    stage.update({
+      time: performance.now() / 1000,
+      breached: this.lives <= 0,
+      towers: this.towers.map((tower) => {
+        const card = DEFENSE_TOWERS.find((item) => item.kind === tower.kind)!;
+        return {
+          ...defenseGridPoint(tower.col, tower.row),
+          kind: tower.kind,
+          level: tower.level,
+          color: card.color,
+          range: card.range + tower.level * (tower.kind === "beacon" ? 14 : 10),
+          selected: tower === this.selectedTower,
+        };
+      }),
+      enemies: this.enemies.map((enemy) => ({
+        ...this.enemyPosition(enemy),
+        kind: enemy.kind,
+        slowed: enemy.slow > 0,
+        armored: enemy.armor > 0,
+        health: enemy.health / enemy.maxHealth,
+        progress: enemy.progress,
+      })),
+      shots: this.shots.map((shot) => ({
+        x: shot.x,
+        y: shot.y,
+        kind: shot.kind,
+        color: DEFENSE_TOWERS.find((item) => item.kind === shot.kind)!.color,
+      })),
+    });
+  }
+
   protected override draw(): void {
     const { ctx, canvas } = this;
     ctx.fillStyle = "#091321";
@@ -1695,7 +1837,7 @@ class NexusDefenseGame extends CanvasArcadeGame {
       for (let col = 0; col < GRID_COLUMNS; col += 1) {
         const x = GRID_LEFT + col * GRID_CELL;
         const y = GRID_TOP + row * GRID_CELL;
-        const path = this.isPathTile(col, row);
+        const path = isDefensePathTile(col, row);
         ctx.fillStyle = path ? "#283548" : (row + col) % 2 ? "#122435" : "#102131";
         ctx.fillRect(x + 1, y + 1, GRID_CELL - 2, GRID_CELL - 2);
         if (path) {
@@ -1735,7 +1877,7 @@ class NexusDefenseGame extends CanvasArcadeGame {
 
     for (const tower of this.towers) {
       const card = DEFENSE_TOWERS.find((item) => item.kind === tower.kind)!;
-      const center = this.gridPoint(tower.col, tower.row);
+      const center = defenseGridPoint(tower.col, tower.row);
       const range = card.range + tower.level * (tower.kind === "beacon" ? 14 : 10);
       if (tower.kind === "beacon") {
         ctx.save();
@@ -1980,14 +2122,270 @@ class NexusDefenseGame extends CanvasArcadeGame {
   }
 }
 
+class MysteryVaultGame extends CanvasArcadeGame<VaultStage> {
+  private phase: "ready" | "running" | "ai-turn" | "over" = "ready";
+  private hazard = -1;
+  private score = 0;
+  private streak = 0;
+  private aiSafePicks = 0;
+  private aiDelay = 0;
+  private readonly availablePods = new Set<number>();
+  private readonly safePods = new Map<number, "player" | "ai">();
+  private readonly choiceButtons: HTMLButtonElement[] = [];
+  private best = storedBest("starfall-arcade-mystery-vault-best");
+
+  constructor(onBack: () => void) {
+    super({
+      mode: "vault",
+      title: "Mystery Vault",
+      subtitle: "ARCADE · PLAYER VS AI",
+      instructions: "Pick a pod. A safe pick builds your score; a glitch ends the run.",
+      width: 900,
+      height: 550,
+      onBack,
+      createStage: (canvas) =>
+        new VaultStage(canvas, 900, 550, {
+          left: 175,
+          top: 190,
+          stepX: 190,
+          stepY: 135,
+          width: 170,
+          height: 110,
+        }),
+    });
+    for (let index = 0; index < 6; index += 1) {
+      const choice = gameNode("button", "minigame-key vault-choice", `POD ${index + 1}`);
+      choice.type = "button";
+      choice.setAttribute("aria-label", `Choose pod ${index + 1}`);
+      choice.addEventListener("click", () => this.choosePod(index));
+      this.choiceButtons.push(choice);
+      this.controls.append(choice);
+    }
+    this.restart();
+  }
+
+  protected override restart(): void {
+    this.phase = "ready";
+    this.hazard = -1;
+    this.score = 0;
+    this.streak = 0;
+    this.aiSafePicks = 0;
+    this.aiDelay = 0;
+    this.availablePods.clear();
+    this.safePods.clear();
+    this.updateHud();
+    this.status.textContent =
+      "Take turns with the AI. A safe pick scores; a glitch ends the round.";
+    this.setAction("START RUN");
+    this.refreshChoices();
+  }
+
+  protected override onActionButton(): void {
+    if (this.phase !== "running") {
+      this.phase = "running";
+      this.hazard = getVaultHazard();
+      this.streak = 0;
+      this.aiSafePicks = 0;
+      this.score = 0;
+      this.availablePods.clear();
+      this.safePods.clear();
+      for (let index = 0; index < 6; index += 1) this.availablePods.add(index);
+      this.updateHud();
+      this.status.textContent = "Your turn. Choose one of the six pods.";
+      this.setAction("RUN IN PROGRESS", true);
+      this.refreshChoices();
+    }
+  }
+
+  protected override onGameKeyDown(key: string): boolean {
+    if (key >= "1" && key <= "6") {
+      this.choosePod(Number(key) - 1);
+      return true;
+    }
+    return false;
+  }
+
+  protected override onGamePointerDown(event: PointerEvent): void {
+    if (this.phase !== "running") return;
+    const { x, y } = this.pointerPosition(event);
+    const column = Math.floor((x - 175) / 190);
+    const row = Math.floor((y - 190) / 135);
+    if (column < 0 || column > 2 || row < 0 || row > 1) return;
+    const left = 175 + column * 190;
+    const top = 190 + row * 135;
+    if (x > left + 170 || y > top + 110) return;
+    this.choosePod(row * 3 + column);
+  }
+
+  protected override update(dt: number): void {
+    if (this.phase !== "ai-turn") return;
+    this.aiDelay -= dt;
+    if (this.aiDelay > 0) return;
+    const picked = getVaultAiPick([...this.availablePods]);
+    this.resolvePick(picked, "ai");
+  }
+
+  private get turnLabel(): string {
+    if (this.phase === "running") return "YOUR TURN";
+    if (this.phase === "ai-turn") return "AI TURN";
+    return this.phase === "over" ? "ROUND OVER" : "READY";
+  }
+
+  private podState(index: number): "idle" | "player" | "ai" | "glitch" {
+    if (this.phase === "over" && index === this.hazard) return "glitch";
+    return this.safePods.get(index) ?? "idle";
+  }
+
+  private podText(index: number): string {
+    const state = this.podState(index);
+    if (state === "glitch") return "GLITCH";
+    if (state === "player") return "PLAYER · SAFE";
+    return state === "ai" ? "AI · SAFE" : `POD ${index + 1}`;
+  }
+
+  protected override render(stage: VaultStage): void {
+    stage.update({
+      time: performance.now() / 1000,
+      turn: this.turnLabel,
+      pods: Array.from({ length: 6 }, (_, index) => ({
+        state: this.podState(index),
+        text: this.podText(index),
+        open: this.podState(index) !== "idle",
+      })),
+    });
+  }
+
+  protected override draw(): void {
+    const { ctx, canvas } = this;
+    const background = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+    background.addColorStop(0, "#102838");
+    background.addColorStop(0.55, "#111b34");
+    background.addColorStop(1, "#25183a");
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#e7f8ff";
+    ctx.font = "900 34px system-ui";
+    ctx.fillText("MYSTERY VAULT · PLAYER VS AI", canvas.width / 2, 82);
+    ctx.fillStyle = "#a9c5d8";
+    ctx.font = "600 15px system-ui";
+    ctx.fillText("Take turns · one harmless glitch ends the round", canvas.width / 2, 113);
+
+    for (let index = 0; index < 6; index += 1) {
+      const column = index % 3;
+      const row = Math.floor(index / 3);
+      const x = 175 + column * 190;
+      const y = 190 + row * 135;
+      const isGlitch = this.phase === "over" && index === this.hazard;
+      const owner = this.safePods.get(index);
+      const isPlayerSafe = owner === "player";
+      const isAiSafe = owner === "ai";
+      ctx.fillStyle = isGlitch
+        ? "#66304e"
+        : isPlayerSafe
+          ? "#15534e"
+          : isAiSafe
+            ? "#184c65"
+            : "#182d45";
+      ctx.strokeStyle = isGlitch
+        ? "#ff91b8"
+        : isPlayerSafe
+          ? "#7af0c5"
+          : isAiSafe
+            ? "#70d8ff"
+            : "#5c93b0";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, 170, 110, 18);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = isGlitch
+        ? "#ffd0e1"
+        : isPlayerSafe
+          ? "#c6ffeb"
+          : isAiSafe
+            ? "#c3efff"
+            : "#d4f0ff";
+      ctx.font = "850 17px system-ui";
+      ctx.fillText(this.podText(index), x + 85, y + 63);
+    }
+
+    ctx.fillStyle = "#c7fce9";
+    ctx.font = "800 18px system-ui";
+    ctx.fillText(this.turnLabel, canvas.width / 2, 493);
+  }
+
+  private choosePod(index: number): void {
+    if (this.phase !== "running" || !this.availablePods.has(index)) return;
+    this.resolvePick(index, "player");
+  }
+
+  private resolvePick(index: number, player: "player" | "ai"): void {
+    this.availablePods.delete(index);
+    if (index === this.hazard) {
+      this.phase = "over";
+      const winner = player === "player" ? "AI wins" : "You win";
+      if (this.score > this.best) {
+        this.best = this.score;
+        saveBest("starfall-arcade-mystery-vault-best", this.best);
+      }
+      this.updateHud();
+      this.status.textContent = `${player === "player" ? "You" : "The AI"} found the glitch. ${winner} · ${this.score.toLocaleString()} points.`;
+      this.setAction("PLAY AGAIN");
+      this.refreshChoices();
+      return;
+    }
+
+    this.safePods.set(index, player);
+    if (player === "player") {
+      this.streak += 1;
+      const earned = getVaultPickScore(this.streak);
+      this.score += earned;
+      this.phase = "ai-turn";
+      this.aiDelay = 0.65;
+      this.status.textContent = `Safe pick! +${earned} points. The AI is choosing...`;
+    } else {
+      this.aiSafePicks += 1;
+      this.phase = "running";
+      this.status.textContent = "The AI picked safely. Your turn.";
+    }
+    this.updateHud();
+    this.refreshChoices();
+  }
+
+  private updateHud(): void {
+    this.scoreLine.textContent = `YOU ${this.score.toLocaleString("en")} · AI SAFE ${this.aiSafePicks} · BEST ${this.best.toLocaleString("en")}`;
+  }
+
+  private refreshChoices(): void {
+    this.choiceButtons.forEach((button, index) => {
+      button.disabled = this.phase !== "running" || !this.availablePods.has(index);
+      const owner = this.safePods.get(index);
+      if (owner) {
+        button.textContent = owner === "player" ? `YOU · ${index + 1}` : `AI · ${index + 1}`;
+        button.setAttribute(
+          "aria-label",
+          `Pod ${index + 1}, picked safely by ${owner === "player" ? "you" : "the AI"}`,
+        );
+      } else {
+        button.textContent = `POD ${index + 1}`;
+        button.setAttribute("aria-label", `Choose pod ${index + 1}`);
+      }
+    });
+  }
+}
+
 export type ArcadeMiniGame = {
   element: HTMLElement;
   activate(): void;
   deactivate(): void;
+  destroy(): void;
 };
 
 export function createArcadeMiniGame(mode: MiniGameMode, onBack: () => void): ArcadeMiniGame {
   if (mode === "geometry") return new PrismPulseGame(onBack);
   if (mode === "slope") return new NeonDescentGame(onBack);
-  return new NexusDefenseGame(onBack);
+  if (mode === "defense") return new NexusDefenseGame(onBack);
+  return new MysteryVaultGame(onBack);
 }

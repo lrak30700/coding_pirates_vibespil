@@ -6,12 +6,26 @@ import {
   getDefenseUpgradeCost,
   getDefenseWaveSize,
   getSlopeUpgradeCost,
+  getVaultAiPick,
+  getVaultHazard,
+  getVaultPickScore,
   PRISM_LEVELS,
   PRISM_MODES,
   SLOPE_UPGRADES,
 } from "../src/arcade-minigames.ts";
 
 describe("arcade minigame progression", () => {
+  it("runs the Mystery Vault with six outcomes and a growing safe-pick score", () => {
+    expect(getVaultHazard(() => 0)).toBe(0);
+    expect(getVaultHazard(() => 0.999)).toBe(5);
+    expect(getVaultAiPick([1, 3, 5], () => 0.999)).toBe(5);
+    expect(getVaultPickScore(1)).toBe(100);
+    expect(getVaultPickScore(4)).toBe(175);
+    expect(() => getVaultHazard(() => 1)).toThrow();
+    expect(() => getVaultAiPick([], () => 0)).toThrow();
+    expect(() => getVaultPickScore(0)).toThrow();
+  });
+
   it("starts Neon Descent with a safe lane and keeps each generated pattern passable", () => {
     const firstPattern = createDescentPattern(0);
     expect(firstPattern).toEqual([

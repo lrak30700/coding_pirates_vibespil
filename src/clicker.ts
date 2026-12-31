@@ -183,6 +183,18 @@ export function getGeneratorCost(save: ClickerSave, id: GeneratorId): number {
   return Math.ceil(generator.baseCost * 1.17 ** (save.generatorLevels[id] ?? 0));
 }
 
+export function getGeneratorBulkCost(save: ClickerSave, id: GeneratorId, quantity: number): number {
+  const generator = GENERATORS.find((item) => item.id === id);
+  if (!generator) throw new Error(`Unknown generator: ${id}`);
+  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100) {
+    throw new Error("Generator purchase quantity must be a whole number from 1 to 100.");
+  }
+  const startingLevel = save.generatorLevels[id] ?? 0;
+  return Array.from({ length: quantity }, (_, index) =>
+    Math.ceil(generator.baseCost * 1.17 ** (startingLevel + index)),
+  ).reduce((total, cost) => total + cost, 0);
+}
+
 export function getLabCost(save: ClickerSave): number {
   return Math.ceil(100 * 1.2 ** save.labLevel);
 }
@@ -260,10 +272,14 @@ export function buyClickUpgrade(save: ClickerSave, id: "flux-scoop" | "data-siph
 }
 
 export function buyGenerator(save: ClickerSave, id: GeneratorId): boolean {
-  const cost = getGeneratorCost(save, id);
+  return buyGeneratorBulk(save, id, 1);
+}
+
+export function buyGeneratorBulk(save: ClickerSave, id: GeneratorId, quantity: number): boolean {
+  const cost = getGeneratorBulkCost(save, id, quantity);
   if (save.flux < cost) return false;
   save.flux -= cost;
-  save.generatorLevels[id] += 1;
+  save.generatorLevels[id] += quantity;
   return true;
 }
 

@@ -24,6 +24,7 @@ describe("fps shooter entry point", () => {
     const children = [];
     const eventListeners = new Map();
     const createdElements = [];
+    const storedValues = new Map();
     let pointerLockDocument;
     const shell = { clientWidth: 1280 };
     const canvasContext = {
@@ -82,11 +83,14 @@ describe("fps shooter entry point", () => {
         }),
         querySelector: vi.fn(() => element.children[0] ?? { focus: vi.fn() }),
         focus: vi.fn(),
+        showModal: vi.fn(),
+        close: vi.fn(),
         addEventListener: vi.fn((name, callback) => {
           element.listeners.set(name, callback);
           eventListeners.set(`${tagName}:${name}`, callback);
         }),
         setAttribute: vi.fn(),
+        removeAttribute: vi.fn(),
         children: [],
       };
       if (tagName === "canvas") return canvas;
@@ -96,6 +100,8 @@ describe("fps shooter entry point", () => {
     pointerLockDocument = {
       querySelector,
       createElement,
+      documentElement: { dataset: {}, style: { setProperty: vi.fn() } },
+      createTextNode: (text) => ({ textContent: text }),
       addEventListener: vi.fn((name, callback) => eventListeners.set(`document:${name}`, callback)),
       pointerLockElement: null,
       fullscreenElement: null,
@@ -114,6 +120,10 @@ describe("fps shooter entry point", () => {
         nextFrame = callback;
       }),
       setInterval: vi.fn(),
+      localStorage: {
+        getItem: vi.fn((key) => storedValues.get(key) ?? null),
+        setItem: vi.fn((key, value) => storedValues.set(key, value)),
+      },
       innerWidth: 1280,
       innerHeight: 720,
       devicePixelRatio: 1,
@@ -164,6 +174,7 @@ describe("fps shooter entry point", () => {
     expect(pointerLockDocument.exitFullscreen).toHaveBeenCalledOnce();
     expect(fullscreenButton.textContent).toBe("FULLSCREEN");
     const gameHub = children.find((element) => element.className === "game-hub");
+    const themeToggle = children.find((element) => element.className === "theme-toggle");
     const clickerCard = createdElements.find(
       (element) => element.className === "hub-game-card clicker-card",
     );
@@ -175,6 +186,23 @@ describe("fps shooter entry point", () => {
       (element) => element.className === "hub-game-card siege-card",
     );
     expect(gameHub.hidden).toBe(false);
+    expect(pointerLockDocument.documentElement.dataset.theme).toBe("dark");
+    expect(themeToggle.textContent).toBe("SETTINGS");
+    const dialog = createdElements.find((element) => element.className === "settings-dialog");
+    themeToggle.listeners.get("click")();
+    expect(dialog.showModal).toHaveBeenCalledOnce();
+    const dialogEscape = { key: "Escape", preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    dialog.listeners.get("keydown")(dialogEscape);
+    expect(dialog.close).toHaveBeenCalledOnce();
+    expect(dialogEscape.stopPropagation).toHaveBeenCalledOnce();
+    const themeSelect = createdElements.find(
+      (element) =>
+        element.tagName === "select" && element.children.some((child) => child.value === "dark"),
+    );
+    themeSelect.value = "light";
+    themeSelect.listeners.get("change")();
+    expect(pointerLockDocument.documentElement.dataset.theme).toBe("light");
+    expect(JSON.parse(storedValues.get("starfall-arcade-settings-v1")).theme).toBe("light");
     clickerCard.listeners.get("click")();
     expect(clickerScreen.hidden).toBe(false);
     libraryButton.listeners.get("click")();
@@ -240,7 +268,7 @@ describe("fps shooter entry point", () => {
     expect(pointerLockDocument.body.style.cursor).toBe("none");
     eventListeners.get("keydown")({ key: "Control" });
     expect(crosshair.hidden).toBe(true);
-    eventListeners.get("keyup")({ key: "Control" });
+    eventListeners.get("blur")();
     expect(crosshair.hidden).toBe(false);
     pointerLockDocument.pointerLockElement = canvas;
     pointerMove({ clientX: 640, clientY: 460, movementX: 0, movementY: 100 });

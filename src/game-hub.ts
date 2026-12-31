@@ -1,7 +1,10 @@
+import { ClickerStage } from "./clicker-3d";
+import { isClearingProgress } from "./settings";
 import {
   advanceClicker,
   buyClickUpgrade,
   buyGenerator,
+  buyGeneratorBulk,
   buyResearch,
   buyResearchLab,
   claimContract,
@@ -11,6 +14,7 @@ import {
   getClickUpgradeCost,
   getContracts,
   getGeneratorCost,
+  getGeneratorBulkCost,
   getLabCost,
   getPrestigeGain,
   getProductionRate,
@@ -25,6 +29,7 @@ import {
 import { createArcadeMiniGame, type ArcadeMiniGame, type MiniGameMode } from "./arcade-minigames";
 import { DrivingGame } from "./driving-game";
 import { SocialCasinoGame } from "./social-casino";
+import { createLibraryGame, type LibraryGame, type LibraryGameMode } from "./library-games";
 
 const SAVE_KEY = "starfall-arcade-clicker-v1";
 const MAX_COMBO = 25;
@@ -54,6 +59,8 @@ export class GameHub {
   readonly element: HTMLElement;
   private readonly picker: HTMLElement;
   private readonly clickerScreen: HTMLElement;
+  private readonly clickerStageHost: HTMLElement;
+  private clickerStage: ClickerStage | null = null;
   private readonly fluxValue: HTMLElement;
   private readonly dataValue: HTMLElement;
   private readonly researchRateLabel: HTMLElement;
@@ -73,6 +80,7 @@ export class GameHub {
   private drivingGame: DrivingGame | null = null;
   private casinoGame: SocialCasinoGame | null = null;
   private readonly miniGames = new Map<MiniGameMode, ArcadeMiniGame>();
+  private readonly libraryGames = new Map<LibraryGameMode, LibraryGame>();
   private save: ClickerSave;
   private saveWarning = "";
   private lastTick = Date.now();
@@ -101,7 +109,7 @@ export class GameHub {
       element(
         "p",
         "hub-intro",
-        "Pick from seven arcade games: alien action, racing, precision platforming, downhill runs, tower defense, an idle empire, or a collection of practice-chip casino games.",
+        "Pick from nineteen arcade games: sci-fi action, neon night racing, Wild West exploration, asteroid mining, dinosaur destruction, a DJ rhythm set, open-city missions, racing, three 3D sports, maze chase, snake, platforming, downhill runs, tower defense, an idle empire, and practice-chip casino games.",
       ),
     );
     const cards = element("div", "hub-game-grid");
@@ -207,6 +215,16 @@ export class GameHub {
         cta: "DEFEND THE CORE →",
         className: "defense-card",
       },
+      {
+        mode: "vault",
+        icon: "◇",
+        tag: "ARCADE · PLAYER VS AI",
+        title: "Mystery Vault",
+        description:
+          "Take turns with the AI, score points on safe pod picks, and find out who hits the harmless glitch first.",
+        cta: "TEST YOUR LUCK →",
+        className: "vault-card",
+      },
     ];
     for (const cardData of miniGameCards) {
       const card = element("button", `hub-game-card ${cardData.className}`);
@@ -219,6 +237,122 @@ export class GameHub {
         element("span", "hub-card-cta", cardData.cta),
       );
       card.addEventListener("click", () => this.showMiniGame(cardData.mode));
+      cards.append(card);
+    }
+    const newGames: {
+      mode: LibraryGameMode;
+      icon: string;
+      tag: string;
+      title: string;
+      description: string;
+      className: string;
+    }[] = [
+      {
+        mode: "night-racer",
+        icon: "🌃",
+        tag: "3D STREET RACING · OPEN WORLD",
+        title: "Neon Coast Nights",
+        description:
+          "Race through a neon-lit coastal city, meet the organiser and build your dream garage.",
+        className: "night-racer-card",
+      },
+      {
+        mode: "western",
+        icon: "★",
+        tag: "3D WILD WEST · EXPLORATION",
+        title: "Dustland Frontier",
+        description:
+          "Ride horses along roads between six towns, rob stores, dodge lawmen, and hunt bounties across a huge map.",
+        className: "western-card",
+      },
+      {
+        mode: "mining",
+        icon: "🚀",
+        tag: "3D SPACE MINING · EXPLORATION",
+        title: "Stellar Prospector",
+        description:
+          "Pilot a mining ship, scan and extract rare ores, and upgrade your fleet across distant sectors.",
+        className: "mining-card",
+      },
+      {
+        mode: "dino",
+        icon: "🦖",
+        tag: "3D DESTRUCTION · RAMPAGE",
+        title: "Rex Rampage",
+        description:
+          "Stomp, bite and breathe fire through a city, evolve, and take down the military and a boss mech.",
+        className: "dino-card",
+      },
+      {
+        mode: "dj",
+        icon: "🎧",
+        tag: "3D MUSIC · DJ BATTLE",
+        title: "Drop the Needle",
+        description:
+          "Play well and the track gets richer while the crowd grows. Chase the biggest listener count.",
+        className: "dj-card",
+      },
+      {
+        mode: "coastline",
+        icon: "🌴",
+        tag: "3D OPEN-CITY · MISSIONS",
+        title: "Coastline Stories",
+        description:
+          "Cruise an original seaside neighborhood and complete checkpoint delivery routes in a compact 3D city.",
+        className: "coastline-card",
+      },
+      {
+        mode: "soccer",
+        icon: "⚽",
+        tag: "3D SPORTS · SOCCER",
+        title: "Skyline Soccer",
+        description: "Time your power meter against a diving keeper, defender wall and wind.",
+        className: "soccer-card",
+      },
+      {
+        mode: "basketball",
+        icon: "🏀",
+        tag: "3D SPORTS · BASKETBALL",
+        title: "Rooftop Hoops",
+        description: "Beat a leaping defender and wind-free arcs; swish for streak bonuses.",
+        className: "basketball-card",
+      },
+      {
+        mode: "golf",
+        icon: "⛳",
+        tag: "3D SPORTS · GOLF",
+        title: "Meadow Golf",
+        description: "Ten holes of ponds, bunkers, trees and wind. Three strokes each.",
+        className: "golf-card",
+      },
+      {
+        mode: "maze",
+        icon: "◉",
+        tag: "ARCADE · MAZE CHASE",
+        title: "Maze Munch",
+        description: "Clear a glowing maze of sparks while avoiding a patrolling drone.",
+        className: "maze-card",
+      },
+      {
+        mode: "snake",
+        icon: "〰",
+        tag: "ARCADE · CLASSIC",
+        title: "Neon Snake",
+        description: "Collect sparks, grow longer, and avoid the walls and your tail.",
+        className: "snake-card",
+      },
+    ];
+    for (const gameData of newGames) {
+      const card = element("button", `hub-game-card ${gameData.className}`);
+      card.type = "button";
+      card.append(
+        element("span", "hub-card-icon", gameData.icon),
+        element("span", "hub-card-tag", gameData.tag),
+        element("strong", "hub-card-title", gameData.title),
+        element("span", "hub-card-description", gameData.description),
+        element("span", "hub-card-cta", "PLAY GAME →"),
+      );
+      card.addEventListener("click", () => this.showLibraryGame(gameData.mode));
       cards.append(card);
     }
     this.picker.append(hubHeader, cards);
@@ -264,6 +398,8 @@ export class GameHub {
         "Tap the unstable star core to harvest flux. Rapid taps build a combo multiplier.",
       ),
     );
+    this.clickerStageHost = element("div", "game-3d-stage clicker-3d-stage");
+    this.clickerStageHost.setAttribute("aria-hidden", "true");
     this.comboValue = element("p", "combo-display", "COMBO ×1.00");
     this.coreButton = element("button", "stellar-core");
     this.coreButton.type = "button";
@@ -276,7 +412,12 @@ export class GameHub {
     this.coreButton.addEventListener("click", () => this.harvest());
     this.clickerMessage = element("p", "clicker-message", "Your first fleet is ready to build.");
     if (this.saveWarning) this.clickerMessage.textContent = this.saveWarning;
-    harvestPanel.append(this.comboValue, this.coreButton, this.clickerMessage);
+    harvestPanel.append(
+      this.clickerStageHost,
+      this.comboValue,
+      this.coreButton,
+      this.clickerMessage,
+    );
 
     const industryPanel = element("section", "clicker-panel industry-panel");
     industryPanel.append(
@@ -365,12 +506,16 @@ export class GameHub {
   }
 
   private hide(): void {
+    this.deactivateClicker();
     this.deactivateCasino();
+    this.deactivateLibraryGames();
     this.element.hidden = true;
   }
 
   private showPicker(): void {
+    this.deactivateClicker();
     this.deactivateCasino();
+    this.deactivateLibraryGames();
     this.drivingGame?.deactivate();
     this.deactivateMiniGames();
     this.picker.hidden = false;
@@ -381,17 +526,28 @@ export class GameHub {
 
   private showClicker(): void {
     this.deactivateCasino();
+    this.deactivateLibraryGames();
     this.drivingGame?.deactivate();
     this.deactivateMiniGames();
     this.picker.hidden = true;
     this.clickerScreen.hidden = false;
+    if (!this.clickerStage) {
+      try {
+        this.clickerStageHost.hidden = false;
+        this.clickerStage = new ClickerStage(this.clickerStageHost, () => this.harvest());
+      } catch {
+        this.clickerStageHost.hidden = true;
+      }
+    }
     if (this.drivingGame) this.drivingGame.element.hidden = true;
     this.element.hidden = false;
     this.render();
   }
 
   private showDriving(): void {
+    this.deactivateClicker();
     this.deactivateCasino();
+    this.deactivateLibraryGames();
     this.deactivateMiniGames();
     if (!this.drivingGame) {
       this.drivingGame = new DrivingGame(() => this.showPicker());
@@ -405,7 +561,9 @@ export class GameHub {
   }
 
   private showCasino(): void {
+    this.deactivateClicker();
     this.drivingGame?.deactivate();
+    this.deactivateLibraryGames();
     this.deactivateMiniGames();
     if (!this.casinoGame) {
       this.casinoGame = new SocialCasinoGame(() => this.showPicker());
@@ -420,7 +578,9 @@ export class GameHub {
   }
 
   private showMiniGame(mode: MiniGameMode): void {
+    this.deactivateClicker();
     this.deactivateCasino();
+    this.deactivateLibraryGames();
     this.drivingGame?.deactivate();
     this.deactivateMiniGames();
     let game = this.miniGames.get(mode);
@@ -441,6 +601,37 @@ export class GameHub {
       game.deactivate();
       game.element.hidden = true;
     }
+  }
+
+  private showLibraryGame(mode: LibraryGameMode): void {
+    this.deactivateClicker();
+    this.deactivateCasino();
+    this.drivingGame?.deactivate();
+    this.deactivateMiniGames();
+    this.deactivateLibraryGames();
+    let game = this.libraryGames.get(mode);
+    if (!game) {
+      game = createLibraryGame(mode, () => this.showPicker());
+      this.libraryGames.set(mode, game);
+      this.element.append(game.element);
+    }
+    this.picker.hidden = true;
+    this.clickerScreen.hidden = true;
+    game.element.hidden = false;
+    this.element.hidden = false;
+    game.activate();
+  }
+
+  private deactivateLibraryGames(): void {
+    for (const game of this.libraryGames.values()) {
+      game.deactivate();
+      game.element.hidden = true;
+    }
+  }
+
+  private deactivateClicker(): void {
+    this.clickerStage?.dispose();
+    this.clickerStage = null;
   }
 
   private deactivateCasino(): void {
@@ -474,6 +665,7 @@ export class GameHub {
   }
 
   private saveProgress(): void {
+    if (isClearingProgress()) return;
     this.save.lastSavedAt = Date.now();
     try {
       window.localStorage.setItem(SAVE_KEY, JSON.stringify(this.save));
@@ -537,6 +729,7 @@ export class GameHub {
   }
 
   private render(): void {
+    this.clickerStage?.update(this.save.generatorLevels);
     this.fluxValue.textContent = formatAmount(this.save.flux);
     this.dataValue.textContent = formatAmount(this.save.data);
     this.researchRateLabel.textContent = `RESEARCH DATA · ${formatAmount(getResearchRate(this.save))}/S`;
@@ -560,13 +753,22 @@ export class GameHub {
           `${formatAmount(generator.fluxPerSecond)} flux/s each · owned ${this.save.generatorLevels[generator.id]}`,
         ),
       );
-      const button = element("button", "industry-button");
-      button.type = "button";
       const cost = getGeneratorCost(this.save, generator.id);
-      button.textContent = `BUILD · ${formatAmount(cost)} FLUX`;
-      button.disabled = this.save.flux < cost;
-      button.addEventListener("click", () => this.purchaseGenerator(generator.id));
-      card.append(details, button);
+      const bulkCost = getGeneratorBulkCost(this.save, generator.id, 10);
+      const actions = element("div", "generator-purchase-actions");
+      const purchaseOptions = [
+        { quantity: 1, price: cost },
+        { quantity: 10, price: bulkCost },
+      ];
+      for (const { quantity, price } of purchaseOptions) {
+        const button = element("button", "industry-button");
+        button.type = "button";
+        button.textContent = `BUILD ×${quantity} · ${formatAmount(price)} FLUX`;
+        button.disabled = this.save.flux < price;
+        button.addEventListener("click", () => this.purchaseGenerator(generator.id, quantity));
+        actions.append(button);
+      }
+      card.append(details, actions);
       this.generatorList.append(card);
     }
 
@@ -688,10 +890,12 @@ export class GameHub {
     this.prestigeButton.disabled = prestigeGain === 0;
   }
 
-  private purchaseGenerator(id: GeneratorId): void {
-    if (!buyGenerator(this.save, id)) return;
+  private purchaseGenerator(id: GeneratorId, quantity = 1): void {
+    const purchased =
+      quantity === 1 ? buyGenerator(this.save, id) : buyGeneratorBulk(this.save, id, quantity);
+    if (!purchased) return;
     const generator = GENERATORS.find((item) => item.id === id);
-    this.setMessage(`${generator?.name ?? "Generator"} commissioned.`);
+    this.setMessage(`${quantity} ${generator?.name ?? "generator"} commissioned.`);
     this.saveProgress();
     this.render();
   }
