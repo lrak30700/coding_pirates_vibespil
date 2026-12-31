@@ -1,3 +1,4 @@
+import { renderWithSettings } from "./shared-graphics";
 import * as THREE from "three";
 import { ALIEN_PROFILES, type AlienKind } from "./aliens";
 import type { FlightPoint } from "./flight";
@@ -1101,7 +1102,7 @@ export class GameScene {
     });
     this.removeMissing(this.coins, coins, (model) => this.scene.remove(model));
 
-    this.renderer.render(this.scene, this.camera);
+    renderWithSettings(this.renderer, this.scene, this.camera);
   }
 
   private renderFlight(flight: SceneFlight, time: number): void {
@@ -1153,7 +1154,7 @@ export class GameScene {
       positions.needsUpdate = true;
     }
     this.lastFlightTime = time;
-    this.renderer.render(this.scene, this.camera);
+    renderWithSettings(this.renderer, this.scene, this.camera);
   }
 
   private removeMissing<T extends object, M>(

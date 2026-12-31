@@ -3,6 +3,7 @@ import {
   advanceClicker,
   buyClickUpgrade,
   buyGenerator,
+  buyGeneratorBulk,
   buyResearch,
   buyResearchLab,
   claimContract,
@@ -11,6 +12,7 @@ import {
   getClickUpgradeCost,
   getContracts,
   getGeneratorCost,
+  getGeneratorBulkCost,
   getPrestigeGain,
   getProductionRate,
   getResearchRate,
@@ -32,6 +34,20 @@ describe("Voidworks clicker progression", () => {
     expect(save.lifetimeFlux).toBe(12);
     expect(buyGenerator(save, "drones")).toBe(true);
     expect(getProductionRate(save)).toBe(2);
+  });
+
+  it("supports affordable bulk fleet purchases at the rising per-unit cost", () => {
+    const save = createClickerSave();
+    expect(getGeneratorBulkCost(save, "drones", 3)).toBe(54);
+    save.flux = 53;
+    expect(buyGeneratorBulk(save, "drones", 3)).toBe(false);
+    expect(save.generatorLevels.drones).toBe(0);
+    save.flux = 54;
+    expect(buyGeneratorBulk(save, "drones", 3)).toBe(true);
+    expect(save.flux).toBe(0);
+    expect(save.generatorLevels.drones).toBe(3);
+    expect(getGeneratorCost(save, "drones")).toBe(25);
+    expect(() => getGeneratorBulkCost(save, "drones", 0)).toThrow();
   });
 
   it("uses research labs and one-time projects to improve extraction", () => {

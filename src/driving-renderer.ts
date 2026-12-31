@@ -1,3 +1,4 @@
+import { disposeSharedGraphics, renderWithSettings } from "./shared-graphics";
 import * as THREE from "three";
 import {
   CAR_CATALOG,
@@ -207,10 +208,11 @@ export class DrivingRenderer {
       this.camera.position.lerp(cameraPosition, 0.12);
     }
     this.camera.lookAt(cameraTarget);
-    this.renderer.render(this.scene, this.camera);
+    renderWithSettings(this.renderer, this.scene, this.camera);
   }
 
   dispose(): void {
+    disposeSharedGraphics(this.renderer);
     disposeGroup(this.terrainGroup);
     disposeGroup(this.courseGroup);
     disposeGroup(this.sceneryGroup);

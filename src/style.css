@@ -2,12 +2,23 @@
   font-family: "Segoe UI", system-ui, sans-serif;
   color: #e2f2ff;
   background: #f8fafc;
+  color-scheme: dark;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
 
+:root[data-theme="light"] {
+  color: #18324a;
+  color-scheme: light;
+  background: #edf4fa;
+}
+
 html {
   background: #f8fafc;
+}
+
+:root[data-theme="light"] body {
+  background: #edf4fa;
 }
 
 body {
@@ -29,6 +40,32 @@ main {
   box-sizing: border-box;
   overflow: hidden;
   background: linear-gradient(180deg, rgba(2, 11, 20, 0.95), rgba(5, 17, 24, 1));
+}
+
+.theme-toggle {
+  position: fixed;
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  right: max(0.75rem, env(safe-area-inset-right));
+  z-index: 120;
+  min-height: 2.5rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid rgba(127, 216, 255, 0.4);
+  border-radius: 0.65rem;
+  background: rgba(8, 19, 28, 0.9);
+  color: #dff9ff;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+}
+
+.theme-toggle:hover,
+.theme-toggle:focus-visible {
+  border-color: #79dfd1;
+  outline: 2px solid rgba(97, 241, 215, 0.55);
+  outline-offset: 2px;
 }
 
 main:fullscreen {
@@ -762,7 +799,8 @@ p {
 
 .game-hub[hidden],
 .hub-screen[hidden],
-.clicker-screen[hidden] {
+.clicker-screen[hidden],
+.library-game[hidden] {
   display: none !important;
 }
 
@@ -864,6 +902,12 @@ p {
     radial-gradient(circle at 80% 8%, rgba(255, 179, 87, 0.2), transparent 50%);
 }
 
+.vault-card {
+  background:
+    linear-gradient(145deg, rgba(28, 55, 75, 0.9), rgba(12, 14, 32, 0.96)),
+    radial-gradient(circle at 80% 8%, rgba(99, 222, 222, 0.2), transparent 50%);
+}
+
 .hub-game-card:hover,
 .hub-game-card:focus-visible {
   transform: translateY(-4px);
@@ -909,6 +953,12 @@ p {
   color: #ffdfaa;
 }
 
+.vault-card .hub-card-icon {
+  border-color: rgba(116, 231, 231, 0.4);
+  background: rgba(64, 183, 197, 0.15);
+  color: #b7ffff;
+}
+
 .hub-card-tag,
 .hub-card-cta {
   color: #79dfd1;
@@ -935,6 +985,11 @@ p {
 .defense-card .hub-card-tag,
 .defense-card .hub-card-cta {
   color: #ffd18b;
+}
+
+.vault-card .hub-card-tag,
+.vault-card .hub-card-cta {
+  color: #88f2ec;
 }
 
 .hub-card-title {
@@ -1167,6 +1222,13 @@ p {
   display: grid;
   gap: 0.25rem;
   min-width: 0;
+}
+
+.generator-purchase-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
 }
 
 .generator-name {
@@ -1548,6 +1610,17 @@ p {
   color: #b7cede;
   font-size: 0.65rem;
   font-weight: 800;
+}
+
+.vault-choice {
+  min-height: 2.6rem;
+  cursor: pointer;
+}
+
+.vault-choice:hover,
+.vault-choice:focus-visible {
+  border-color: #91f3ea;
+  color: #d7fffb;
 }
 
 .minigame-setting {
@@ -2309,6 +2382,10 @@ span.playing-card {
     max-width: none;
   }
 
+  .generator-purchase-actions > .industry-button {
+    flex: 1 1 9rem;
+  }
+
   .game-shell {
     width: min(92vw, 1200px);
     min-height: min(58vh, 640px);
@@ -2470,4 +2547,594 @@ span.playing-card {
   .look-control input {
     width: 5rem;
   }
+}
+
+:root[data-theme="light"] main {
+  background: linear-gradient(180deg, #f8fbff, #e8f1f8);
+}
+
+.library-game {
+  display: grid;
+  align-content: start;
+  gap: 0.8rem;
+  width: min(100%, 1120px);
+  margin: auto;
+  padding: 1rem 0 2rem;
+  color: #e2f2ff;
+}
+
+.library-game-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.library-game-title {
+  margin: 0;
+  color: #effbff;
+  font-size: clamp(1.7rem, 5vw, 2.8rem);
+  letter-spacing: -0.05em;
+}
+
+.library-game-canvas {
+  display: block;
+  width: 100%;
+  max-height: 62vh;
+  border: 1px solid rgba(127, 216, 255, 0.25);
+  border-radius: 0.9rem;
+  background: #071522;
+  object-fit: contain;
+  touch-action: none;
+}
+
+.library-game-status {
+  min-height: 1.5rem;
+  margin: 0;
+  color: #b7cede;
+  font-size: 0.78rem;
+}
+
+.library-game-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.library-game-key,
+.library-game-score {
+  min-height: 2.6rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid rgba(127, 216, 255, 0.18);
+  border-radius: 0.6rem;
+  background: rgba(8, 20, 31, 0.72);
+  color: #cde2ef;
+  font: inherit;
+  font-size: 0.67rem;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+}
+
+.library-game-key {
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+
+.library-game-key:hover,
+.library-game-key:focus-visible {
+  border-color: #79dfd1;
+  outline: 2px solid rgba(97, 241, 215, 0.45);
+  outline-offset: 2px;
+}
+
+.library-game-score {
+  display: inline-flex;
+  align-items: center;
+  color: #9fffe4;
+}
+
+@media (max-width: 720px) {
+  .library-game-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .library-game-canvas {
+    max-height: 54vh;
+  }
+
+  .library-game-controls {
+    justify-content: center;
+  }
+}
+
+:root[data-theme="light"] .theme-toggle {
+  border-color: #99b5ca;
+  background: rgba(255, 255, 255, 0.94);
+  color: #18324a;
+}
+
+:root[data-theme="light"] .game-hub {
+  background:
+    radial-gradient(ellipse at 50% 12%, rgba(196, 239, 239, 0.92), rgba(241, 247, 252, 0.98) 65%),
+    #f1f7fc;
+  color: #18324a;
+}
+
+:root[data-theme="light"] .hub-title,
+:root[data-theme="light"] .clicker-title,
+:root[data-theme="light"] .driving-title,
+:root[data-theme="light"] .minigame-title,
+:root[data-theme="light"] .library-game-title {
+  color: #17344d;
+  text-shadow: none;
+}
+
+:root[data-theme="light"] .hub-intro,
+:root[data-theme="light"] .hub-card-description,
+:root[data-theme="light"] .clicker-muted,
+:root[data-theme="light"] .generator-description,
+:root[data-theme="light"] .generator-output,
+:root[data-theme="light"] .store-subtitle,
+:root[data-theme="light"] .store-car-class,
+:root[data-theme="light"] .store-car-spec,
+:root[data-theme="light"] .minigame-status,
+:root[data-theme="light"] .casino-notice,
+:root[data-theme="light"] .casino-panel-description,
+:root[data-theme="light"] .race-status,
+:root[data-theme="light"] .library-game-status {
+  color: #465f73;
+}
+
+:root[data-theme="light"] .hub-eyebrow,
+:root[data-theme="light"] .hub-card-tag,
+:root[data-theme="light"] .hub-card-cta,
+:root[data-theme="light"] .hub-card-icon,
+:root[data-theme="light"] .clicker-section-title,
+:root[data-theme="light"] .minigame-score,
+:root[data-theme="light"] .minigame-status,
+:root[data-theme="light"] .store-title,
+:root[data-theme="light"] .casino-message,
+:root[data-theme="light"] .casino-panel-title {
+  color: #176f67;
+}
+
+:root[data-theme="light"] .hub-game-card {
+  border-color: #b7cad9;
+  background: linear-gradient(145deg, #ffffff, #eaf3f9);
+  color: #18324a;
+  box-shadow: 0 12px 32px rgba(32, 63, 86, 0.1);
+}
+
+:root[data-theme="light"] .hub-card-title,
+:root[data-theme="light"] .resource-value,
+:root[data-theme="light"] .generator-name,
+:root[data-theme="light"] .store-car-name,
+:root[data-theme="light"] .race-stat-value {
+  color: #18324a;
+}
+
+:root[data-theme="light"] .clicker-resource,
+:root[data-theme="light"] .clicker-panel,
+:root[data-theme="light"] .generator-card,
+:root[data-theme="light"] .research-card,
+:root[data-theme="light"] .contract-card,
+:root[data-theme="light"] .augment-card,
+:root[data-theme="light"] .car-store-card,
+:root[data-theme="light"] .race-toolbar,
+:root[data-theme="light"] .rally-garage,
+:root[data-theme="light"] .defense-controls,
+:root[data-theme="light"] .casino-balance-panel,
+:root[data-theme="light"] .casino-game-panel {
+  border-color: #c4d5e1;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 6px 20px rgba(32, 63, 86, 0.07);
+}
+
+:root[data-theme="light"] .clicker-section-title,
+:root[data-theme="light"] .resource-label,
+:root[data-theme="light"] .clicker-muted,
+:root[data-theme="light"] .generator-description,
+:root[data-theme="light"] .generator-output,
+:root[data-theme="light"] .race-stat-label,
+:root[data-theme="light"] .track-select-label,
+:root[data-theme="light"] .paint-label,
+:root[data-theme="light"] .casino-label,
+:root[data-theme="light"] .casino-panel-title,
+:root[data-theme="light"] .casino-message,
+:root[data-theme="light"] .casino-panel-description,
+:root[data-theme="light"] .minigame-score,
+:root[data-theme="light"] .minigame-status,
+:root[data-theme="light"] .store-car-class,
+:root[data-theme="light"] .store-car-spec {
+  color: #38536a;
+}
+
+:root[data-theme="light"] .arcade-button,
+:root[data-theme="light"] .industry-button,
+:root[data-theme="light"] .casino-refill,
+:root[data-theme="light"] .casino-tab,
+:root[data-theme="light"] .casino-action,
+:root[data-theme="light"] .horse-choice,
+:root[data-theme="light"] .drive-control-button,
+:root[data-theme="light"] .minigame-key,
+:root[data-theme="light"] .library-game-key {
+  border-color: #a9bfce;
+  background: #e6f0f6;
+  color: #1c3c53;
+}
+
+:root[data-theme="light"] .casino-tab[aria-pressed="true"],
+:root[data-theme="light"] .casino-selected {
+  border-color: #a16a18;
+  background: #ffedc8;
+  color: #563a10;
+}
+
+:root[data-theme="light"] .casino-title {
+  color: #503916;
+}
+
+:root[data-theme="light"] .career-summary {
+  border-color: #9bcfbd;
+  background: #e2f5ee;
+  color: #1d5b4b;
+}
+
+:root[data-theme="light"] .casino-balance {
+  color: #60430f;
+}
+
+:root[data-theme="light"] .casino-bet-input,
+:root[data-theme="light"] .casino-select,
+:root[data-theme="light"] .track-select,
+:root[data-theme="light"] .minigame-select {
+  border-color: #a9bfce;
+  background: #fff;
+  color: #18324a;
+}
+
+:root[data-theme="light"] .minigame-canvas,
+:root[data-theme="light"] .library-game-canvas,
+:root[data-theme="light"] .rally-canvas,
+:root[data-theme="light"] #game-canvas {
+  color-scheme: dark;
+}
+
+@media (max-width: 720px) {
+  :root[data-theme="light"] .theme-toggle {
+    top: max(0.5rem, env(safe-area-inset-top));
+    right: max(0.5rem, env(safe-area-inset-right));
+  }
+}
+
+.sports-meter {
+  position: relative;
+  flex: 1 1 180px;
+  min-width: 140px;
+  height: 18px;
+  overflow: hidden;
+  border: 2px solid var(--arcade-line, currentColor);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.sports-meter-fill {
+  width: 0;
+  height: 100%;
+  background: linear-gradient(90deg, #4ac0ff, #6be8c0, #ffe45c, #ff7a5c);
+}
+
+.sports-meter-sweet {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 46%;
+  width: 8%;
+  border-inline: 2px solid #ffffff;
+}
+
+.sports-meter-label {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.western-map {
+  width: 140px;
+  height: 140px;
+  border: 2px solid #d5aa6e;
+  border-radius: 0.5rem;
+  image-rendering: pixelated;
+}
+
+.western-viewport {
+  position: relative;
+}
+
+.western-crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  color: white;
+  font-size: 1.8rem;
+  line-height: 1;
+  text-shadow: 0 1px 3px #000;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.western-viewport {
+  overflow: hidden;
+  border-radius: 0.9rem;
+}
+
+.western-viewport .library-game-canvas {
+  max-height: none;
+}
+
+.western-hud {
+  position: absolute;
+  top: 0.7rem;
+  left: 0.7rem;
+  display: grid;
+  gap: 0.35rem;
+  max-width: min(520px, 62%);
+  padding: 0.55rem 0.7rem;
+  border: 1px solid rgba(213, 170, 110, 0.55);
+  border-radius: 0.6rem;
+  background: rgba(30, 20, 12, 0.72);
+  color: #ffe9bd;
+  pointer-events: none;
+}
+
+.western-bar {
+  display: grid;
+  grid-template-columns: 4.6rem 1fr;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.62rem;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+}
+
+.western-bar-track {
+  display: block;
+  height: 0.55rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.western-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.western-bar-health {
+  background: #e0533f;
+}
+
+.western-bar-stamina {
+  background: #e7bf4f;
+}
+
+.western-hud-text {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.western-minimap {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.7rem;
+  width: clamp(130px, 24%, 220px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+.western-overlay-buttons {
+  position: absolute;
+  top: calc(0.7rem + clamp(130px, 24%, 220px) + 0.5rem);
+  right: 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.western-overlay-button {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid rgba(213, 170, 110, 0.7);
+  border-radius: 0.5rem;
+  background: rgba(30, 20, 12, 0.8);
+  color: #ffe9bd;
+  font: inherit;
+  font-size: 0.62rem;
+  font-weight: 850;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.western-overlay-button:hover,
+.western-overlay-button:focus-visible {
+  background: rgba(86, 56, 30, 0.9);
+  outline: 2px solid rgba(255, 226, 138, 0.6);
+}
+
+.western-prompt,
+.western-toast {
+  position: absolute;
+  left: 50%;
+  margin: 0;
+  padding: 0.35rem 0.8rem;
+  border-radius: 0.5rem;
+  background: rgba(30, 20, 12, 0.78);
+  color: #ffe9bd;
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.western-prompt {
+  bottom: 3.2rem;
+}
+
+.western-toast {
+  bottom: 0.7rem;
+  max-width: 86%;
+}
+
+.western-toast:empty,
+.western-prompt[hidden] {
+  display: none;
+}
+
+.western-bigmap-wrap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(10, 6, 3, 0.72);
+}
+
+.western-bigmap-wrap[hidden] {
+  display: none;
+}
+
+.western-bigmap {
+  width: min(92%, 82vh);
+  max-height: 92%;
+  aspect-ratio: 1;
+  border: 3px solid #d5aa6e;
+  border-radius: 0.6rem;
+}
+
+.western-library-game:fullscreen {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  padding: 0;
+  background: #000;
+}
+
+.western-library-game:fullscreen .library-game-header,
+.western-library-game:fullscreen .library-game-controls,
+.western-library-game:fullscreen > .library-game-status {
+  display: none;
+}
+
+.western-library-game:fullscreen .western-viewport {
+  flex: 1;
+  min-height: 0;
+  border-radius: 0;
+}
+
+.western-library-game:fullscreen .library-game-canvas {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+
+@media (max-width: 720px) {
+  .western-hud {
+    max-width: 58%;
+  }
+}
+
+.settings-dialog {
+  width: min(32rem, calc(100vw - 3rem));
+  max-height: calc(100vh - 3rem);
+  overflow: auto;
+  padding: 1.5rem;
+  border: 1px solid #79dfd1;
+  border-radius: 0.8rem;
+  background: #10232e;
+  color: #e2f2ff;
+}
+.settings-dialog::backdrop {
+  background: rgb(0 0 0 / 75%);
+}
+.settings-dialog button,
+.settings-dialog select {
+  font: inherit;
+}
+.settings-dialog button {
+  margin: 1rem 0.5rem 0 0;
+  padding: 0.5rem;
+}
+.settings-form {
+  display: grid;
+  gap: 0.8rem;
+}
+.settings-form label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem;
+}
+.settings-form label > select,
+.settings-form label > input[type="range"] {
+  margin-left: auto;
+}
+canvas {
+  filter: brightness(var(--game-brightness, 1)) contrast(var(--game-contrast, 1));
+}
+:root[data-reduced-motion="true"] *,
+:root[data-reduced-motion="true"] *::before,
+:root[data-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+.settings-fps {
+  position: fixed;
+  top: 4rem;
+  right: 1rem;
+  z-index: 121;
+  padding: 0.3rem 0.5rem;
+  color: white;
+  background: #10232e;
+  border-radius: 0.3rem;
+}
+:root[data-color-grade="true"] canvas {
+  filter: brightness(var(--game-brightness, 1)) contrast(var(--game-contrast, 1)) saturate(1.08);
+}
+:root[data-high-contrast="true"] button,
+:root[data-high-contrast="true"] input,
+:root[data-high-contrast="true"] select {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+:root:has(.night-racer:not([hidden])) .theme-toggle {
+  top: auto;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 200;
+}
+:root:has(.night-racer:not([hidden])) .settings-fps {
+  z-index: 201;
+}
+
+:is(.clicker-screen, .social-casino) {
+  filter: brightness(var(--game-brightness, 1)) contrast(var(--game-contrast, 1));
+}
+:root[data-color-grade="true"] :is(.clicker-screen, .social-casino) {
+  filter: brightness(var(--game-brightness, 1)) contrast(var(--game-contrast, 1)) saturate(1.08);
+}
+/* The container filter already covers these canvases; don't apply it twice. */
+:root :is(.clicker-screen, .social-casino) canvas {
+  filter: none;
 }

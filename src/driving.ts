@@ -322,6 +322,23 @@ export function getRaceXpReward(position: number, driftScore: number): number {
   return 100 + (4 - finishPosition) * 55 + driftBonus;
 }
 
+export function getRaceRecordReward(
+  elapsedSeconds: number,
+  previousBest: number,
+): { credits: number; xp: number } {
+  if (
+    !Number.isFinite(elapsedSeconds) ||
+    elapsedSeconds <= 0 ||
+    !Number.isFinite(previousBest) ||
+    previousBest < 0
+  ) {
+    throw new Error("Race record times must be finite and non-negative.");
+  }
+  return previousBest === 0 || elapsedSeconds < previousBest
+    ? { credits: 250, xp: 75 }
+    : { credits: 0, xp: 0 };
+}
+
 export function stepDriving(
   car: DrivingCar,
   input: DrivingInput,

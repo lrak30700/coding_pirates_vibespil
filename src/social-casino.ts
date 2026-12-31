@@ -1,3 +1,5 @@
+import { CasinoStage } from "./casino-3d";
+
 export type CasinoMode = "roulette" | "blackjack" | "poker" | "derby" | "slots" | "dice";
 
 export const CASINO_MODES: { id: CasinoMode; label: string }[] = [
@@ -136,6 +138,44 @@ export function evaluatePokerHand(cards: PlayingCard[]): PokerHandScore {
   return { category: 0, label: POKER_LABELS[0]!, tiebreakers: ranks };
 }
 
+export function getPokerDealerHolds(cards: PlayingCard[]): number[] {
+  if (cards.length !== 5) throw new Error("A poker hand must contain exactly five cards.");
+  const hand = evaluatePokerHand(cards);
+  if (hand.category >= 4) return [0, 1, 2, 3, 4];
+
+  const rankCounts = new Map<number, number>();
+  cards.forEach(({ rank }) => rankCounts.set(rank, (rankCounts.get(rank) ?? 0) + 1));
+  const pairsAndSets = [...rankCounts.entries()]
+    .filter(([, count]) => count >= 2)
+    .map(([rank]) => rank);
+  if (pairsAndSets.length) {
+    return cards.flatMap((card, index) => (pairsAndSets.includes(card.rank) ? [index] : []));
+  }
+
+  const suitCounts = new Map<PlayingCard["suit"], number>();
+  cards.forEach(({ suit }) => suitCounts.set(suit, (suitCounts.get(suit) ?? 0) + 1));
+  const flushSuit = [...suitCounts].find(([, count]) => count === 4)?.[0];
+  if (flushSuit) return cards.flatMap((card, index) => (card.suit === flushSuit ? [index] : []));
+
+  const highRanks = cards.map(({ rank }) => (rank === 1 ? 14 : rank));
+  for (let high = 14; high >= 5; high -= 1) {
+    const straightRanks =
+      high === 5 ? [14, 2, 3, 4, 5] : [high - 4, high - 3, high - 2, high - 1, high];
+    const matching = cards.flatMap((_, index) =>
+      straightRanks.includes(highRanks[index]!) ? [index] : [],
+    );
+    if (matching.length === 4) return matching;
+  }
+  const highCard = cards.reduce(
+    (best, card, index) =>
+      (card.rank === 1 ? 14 : card.rank) > (cards[best]!.rank === 1 ? 14 : cards[best]!.rank)
+        ? index
+        : best,
+    0,
+  );
+  return [highCard];
+}
+
 export function comparePokerHands(left: PlayingCard[], right: PlayingCard[]): number {
   const a = evaluatePokerHand(left);
   const b = evaluatePokerHand(right);
@@ -266,6 +306,9 @@ export class SocialCasinoGame {
   private readonly refillButton: HTMLButtonElement;
   private readonly message: HTMLElement;
   private readonly gamePanel: HTMLElement;
+  private readonly stageHost: HTMLElement;
+  private stage: CasinoStage | null = null;
+  private stageAction = 0;
   private readonly modeButtons = new Map<CasinoMode, HTMLButtonElement>();
   private mode: CasinoMode = "roulette";
   private balance = loadChips();
@@ -349,6 +392,8 @@ export class SocialCasinoGame {
       nav.append(tab);
     }
 
+    this.stageHost = casinoNode("div", "game-3d-stage casino-3d-stage");
+    this.stageHost.setAttribute("aria-hidden", "true");
     this.gamePanel = casinoNode("section", "casino-game-panel");
     this.gamePanel.setAttribute("role", "tabpanel");
     this.message = casinoNode(
@@ -358,19 +403,38 @@ export class SocialCasinoGame {
     );
     this.message.setAttribute("role", "status");
     this.message.setAttribute("aria-live", "polite");
-    this.element.append(header, notice, balancePanel, nav, this.gamePanel, this.message);
+    this.element.append(
+      header,
+      notice,
+      balancePanel,
+      nav,
+      this.stageHost,
+      this.gamePanel,
+      this.message,
+    );
     this.updateBalance();
     this.renderGame();
   }
 
   activate(): void {
     this.active = true;
+    if (!this.stage) {
+      try {
+        this.stageHost.hidden = false;
+        this.stage = new CasinoStage(this.stageHost);
+        this.updateStage();
+      } catch {
+        this.stageHost.hidden = true;
+      }
+    }
     if (this.raceInProgress && !this.raceFrame)
       this.raceFrame = requestAnimationFrame(this.tickRace);
   }
 
   deactivate(): void {
     this.active = false;
+    this.stage?.dispose();
+    this.stage = null;
     if (this.raceFrame) cancelAnimationFrame(this.raceFrame);
     this.raceFrame = 0;
     if (this.raceInProgress && this.horseWinner !== null) this.finishRace(this.horseWinner);
@@ -447,7 +511,23 @@ export class SocialCasinoGame {
     this.gamePanel.append(heading);
   }
 
+  private updateStage(): void {
+    const poker = this.mode === "poker";
+    this.stage?.update({
+      mode: this.mode,
+      roulette: this.lastRoulette,
+      player: poker ? this.pokerPlayer : this.blackjackPlayer,
+      dealer: poker ? this.pokerDealer : this.blackjackDealer,
+      hideDealer: poker ? this.pokerActive : this.blackjackActive,
+      horses: this.horseProgress,
+      slots: this.lastSlotResult,
+      dice: this.lastDiceRoll,
+      action: this.stageAction,
+    });
+  }
+
   private renderGame(): void {
+    this.updateStage();
     this.gamePanel.replaceChildren();
     this.horseProgressBars = [];
     for (const [mode, button] of this.modeButtons) {
@@ -542,6 +622,7 @@ export class SocialCasinoGame {
     if (stake === null) return;
     const result = Math.floor(Math.random() * 37);
     this.lastRoulette = result;
+    this.stageAction++;
     const wager: RouletteWager =
       this.rouletteKind === "number"
         ? { kind: "number", number: this.rouletteNumber }
@@ -735,21 +816,9 @@ export class SocialCasinoGame {
     const playerFinal = this.pokerPlayer.map((card, index) =>
       this.pokerHeld.has(index) ? card : this.pokerDeck.pop()!,
     );
-    const dealerCounts = new Map<number, number>();
-    this.pokerDealer.forEach(({ rank }) =>
-      dealerCounts.set(rank, (dealerCounts.get(rank) ?? 0) + 1),
-    );
-    const dealerPairRank = [...dealerCounts.entries()]
-      .filter(([, count]) => count >= 2)
-      .sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0];
-    const dealerHighIndex = this.pokerDealer.reduce(
-      (highest, card, index, cards) => (card.rank > cards[highest]!.rank ? index : highest),
-      0,
-    );
+    const dealerHolds = new Set(getPokerDealerHolds(this.pokerDealer));
     const dealerFinal = this.pokerDealer.map((card, index) => {
-      const keep =
-        dealerPairRank !== undefined ? card.rank === dealerPairRank : index === dealerHighIndex;
-      return keep ? card : this.pokerDeck.pop()!;
+      return dealerHolds.has(index) ? card : this.pokerDeck.pop()!;
     });
     const comparison = comparePokerHands(playerFinal, dealerFinal);
     const playerScore = evaluatePokerHand(playerFinal);
@@ -828,6 +897,7 @@ export class SocialCasinoGame {
       this.horseSpeeds[index] = 0.2 + Math.random() * 0.13 + (index === this.horseWinner ? 0.3 : 0);
     });
     this.raceInProgress = true;
+    this.stageAction++;
     this.raceLastFrame = 0;
     this.setMessage("The gates are open! Watch the runners charge for the finish.");
     this.renderGame();
@@ -892,6 +962,7 @@ export class SocialCasinoGame {
   private spinSlots(): void {
     const stake = this.debitStake();
     if (stake === null) return;
+    this.stageAction++;
     this.lastSlotResult = Array.from(
       { length: 3 },
       () => SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)]!,
@@ -937,6 +1008,7 @@ export class SocialCasinoGame {
   private rollDice(): void {
     const stake = this.debitStake();
     if (stake === null) return;
+    this.stageAction++;
     this.lastDiceRoll = [Math.floor(Math.random() * 6) + 1, Math.floor(Math.random() * 6) + 1];
     const total = this.lastDiceRoll[0] + this.lastDiceRoll[1];
     const payout = getDicePayout(this.diceGuess, total, stake);

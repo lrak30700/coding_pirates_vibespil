@@ -4,6 +4,7 @@ import {
   comparePokerHands,
   createShuffledDeck,
   evaluatePokerHand,
+  getPokerDealerHolds,
   getBlackjackPayout,
   getBlackjackValue,
   getDicePayout,
@@ -48,6 +49,21 @@ describe("Lucky Orbit practice tables", () => {
         [card(10, "♣"), card(10, "♦"), card(13), card(8, "♥"), card(4, "♦")],
       ),
     ).toBeGreaterThan(0);
+  });
+
+  it("plays stronger five-card draw decisions for pairs and promising draws", () => {
+    expect(getPokerDealerHolds([card(8), card(8, "♥"), card(3), card(6), card(11)])).toEqual([
+      0, 1,
+    ]);
+    expect(
+      getPokerDealerHolds([card(2, "♥"), card(5, "♥"), card(8, "♥"), card(12, "♥"), card(13, "♣")]),
+    ).toEqual([0, 1, 2, 3]);
+    expect(
+      getPokerDealerHolds([card(2), card(3, "♥"), card(4, "♦"), card(5, "♣"), card(12)]),
+    ).toEqual([0, 1, 2, 3]);
+    expect(
+      getPokerDealerHolds([card(1), card(3, "♥"), card(6, "♦"), card(9, "♣"), card(12)]),
+    ).toEqual([0]);
   });
 
   it("settles roulette, slots, horse odds, and dice using practice-chip payouts", () => {

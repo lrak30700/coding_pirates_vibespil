@@ -1,4 +1,10 @@
+import { getSettings, onSettingsChange, updateSettings } from "./settings";
+import { createSettingsDialog } from "./settings-dialog";
 import "./style.css";
+import "./mining-game.css";
+import "./dino-game.css";
+import "./dj-game.css";
+import "./night-racer.css";
 import { getKillAmmoReward, type AmmoWeaponKind } from "./ammo-rewards";
 import { ALIEN_PROFILES, alienForSpawn, receiveAlienHit } from "./aliens";
 import {
@@ -64,6 +70,7 @@ function tileAt(map: readonly string[], x: number, y: number): string {
 }
 
 class NeonShooter {
+  public active = false;
   private readonly canvas: HTMLCanvasElement;
   private readonly fullscreenTarget: HTMLElement;
   private readonly scene: GameScene;
@@ -276,12 +283,18 @@ class NeonShooter {
     this.lookSensitivityInput.min = "0.3";
     this.lookSensitivityInput.max = "2.5";
     this.lookSensitivityInput.step = "0.1";
+    this.lookSensitivity = getSettings().sensitivity;
     this.lookSensitivityInput.value = String(this.lookSensitivity);
     this.lookSensitivityInput.setAttribute("aria-label", "Mouse look sensitivity");
     this.lookSensitivityValue = document.createElement("output");
     this.lookSensitivityValue.textContent = `${this.lookSensitivity.toFixed(1)}×`;
     this.lookSensitivityInput.addEventListener("input", () => {
       this.setLookSensitivity(Number(this.lookSensitivityInput.value));
+    });
+    onSettingsChange((settings) => {
+      this.lookSensitivity = settings.sensitivity;
+      this.lookSensitivityInput.value = String(settings.sensitivity);
+      this.lookSensitivityValue.textContent = `${settings.sensitivity.toFixed(1)}×`;
     });
     lookControl.append(lookLabel, this.lookSensitivityInput, this.lookSensitivityValue);
     hud.append(lookControl);
@@ -441,8 +454,10 @@ class NeonShooter {
       }
     });
     window.addEventListener("blur", () => {
+      this.keys.clear();
       this.aiming = false;
       this.crosshair.classList.remove("aiming");
+      this.crosshair.hidden = this.state === "flight";
     });
     window.addEventListener("pointermove", (event) => {
       if (document.pointerLockElement === this.canvas) {
@@ -451,7 +466,8 @@ class NeonShooter {
           this.player.angle + event.movementX * 0.003 * this.lookSensitivity,
         );
         this.player.pitch = clamp(
-          this.player.pitch + event.movementY * 0.0026 * this.lookSensitivity,
+          this.player.pitch +
+            event.movementY * 0.0026 * this.lookSensitivity * (getSettings().invertY ? -1 : 1),
           -LOOK_LIMIT,
           LOOK_LIMIT,
         );
@@ -475,7 +491,10 @@ class NeonShooter {
         );
         this.player.pitch = clamp(
           this.player.pitch +
-            (event.clientY - (this.lastPointerY ?? event.clientY)) * 0.003 * this.lookSensitivity,
+            (event.clientY - (this.lastPointerY ?? event.clientY)) *
+              0.003 *
+              this.lookSensitivity *
+              (getSettings().invertY ? -1 : 1),
           -LOOK_LIMIT,
           LOOK_LIMIT,
         );
@@ -913,6 +932,7 @@ class NeonShooter {
 
   private setLookSensitivity(value: number): void {
     this.lookSensitivity = Math.round(clamp(value, 0.3, 2.5) * 10) / 10;
+    updateSettings({ sensitivity: this.lookSensitivity });
     this.lookSensitivityInput.value = String(this.lookSensitivity);
     this.lookSensitivityValue.textContent = `${this.lookSensitivity.toFixed(1)}×`;
     if (this.state === "playing")
@@ -1731,6 +1751,11 @@ class NeonShooter {
   }
 
   public loop(timestamp: number): void {
+    if (!this.active) {
+      this.lastTime = 0;
+      window.requestAnimationFrame((nextTime) => this.loop(nextTime));
+      return;
+    }
     if (!this.lastTime) this.lastTime = timestamp;
     const dt = Math.min((timestamp - this.lastTime) / 1000, 0.05);
     this.lastTime = timestamp;
@@ -1759,6 +1784,8 @@ const hud = document.createElement("div");
 hud.className = "hud";
 shell.append(canvas, hud);
 app.append(heading, introduction, shell);
+const settingsButton = createSettingsDialog(app);
+app.append(settingsButton);
 
 heading.hidden = true;
 introduction.hidden = true;
@@ -1767,10 +1794,12 @@ const gameHub = new GameHub(
   () => {
     heading.hidden = false;
     introduction.hidden = false;
+    shooter.active = true;
   },
   () => {
     heading.hidden = true;
     introduction.hidden = true;
+    shooter.active = false;
   },
 );
 const shooter = new NeonShooter(canvas, hud, () => gameHub.show(), app);

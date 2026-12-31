@@ -4,6 +4,7 @@ import {
   DRIVING_TRACKS,
   getCareerRank,
   getRacePosition,
+  getRaceRecordReward,
   getRaceReward,
   getRaceXpReward,
   nearestTrackPointIndex,
@@ -656,9 +657,12 @@ export class DrivingGame {
     this.pauseButton.disabled = true;
     this.pauseButton.textContent = "PAUSE";
     const position = getRacePosition(this.raceProgress, this.raceElapsed);
-    const reward = getRaceReward(position, this.car.driftScore, this.raceElapsed);
+    const previousBest = this.save.bestTimes[this.track.id] ?? 0;
+    const recordReward = getRaceRecordReward(this.raceElapsed, previousBest);
+    const reward =
+      getRaceReward(position, this.car.driftScore, this.raceElapsed) + recordReward.credits;
     this.save.credits += reward;
-    const xpReward = getRaceXpReward(position, this.car.driftScore);
+    const xpReward = getRaceXpReward(position, this.car.driftScore) + recordReward.xp;
     const previousRank = getCareerRank(this.save.careerXp);
     this.save.careerXp += xpReward;
     const newRank = getCareerRank(this.save.careerXp);
@@ -669,8 +673,8 @@ export class DrivingGame {
     this.status.textContent =
       reward > 0
         ? `P${position} FINISH · ${formatTime(this.raceElapsed)} · +${reward} credits · +${xpReward} XP${
-            newRank > previousRank ? ` · RANK ${newRank} UNLOCKED` : ""
-          }`
+            recordReward.credits ? " · PERSONAL BEST BONUS" : ""
+          }${newRank > previousRank ? ` · RANK ${newRank} UNLOCKED` : ""}`
         : `P${position} FINISH · +${xpReward} XP · no credit payout this time.`;
     this.garageTitle.textContent = `POST-RACE PIT STOP · P${position}`;
     this.garage.hidden = false;
